@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -43,6 +43,12 @@ namespace Bulto
             "pdf|txt|docx|xlsx|pptx|rtf|odt|ods|odp|csv|epub|zip|rar|7z");
         static string ExtOf(string name) { int dot = name.LastIndexOf('.'); return dot < 0 ? "" : name.Substring(dot + 1); }
         public static bool IsInstaller(string name) { return Installers.Contains(ExtOf(name)); }
+        // Un .exe cualquiera puede ser un programa en uso: cuenta como instalador solo si el nombre lo dice.
+        public static bool IsSetup(string name)
+        {
+            return IsInstaller(name) && (!ExtOf(name).Equals("exe", StringComparison.OrdinalIgnoreCase)
+                || name.IndexOf("setup", StringComparison.OrdinalIgnoreCase) >= 0 || name.IndexOf("instal", StringComparison.OrdinalIgnoreCase) >= 0);
+        }
         public static bool IsPartial(string name) { return Partials.Contains(ExtOf(name)); }
         public static bool CanOpen(Node n) { return !n.IsDir && !n.Has(Mark.Cloud) && Openable.Contains(ExtOf(n.Name)); }
         public static bool HasPreview(Node n)

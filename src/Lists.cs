@@ -22,6 +22,7 @@ namespace Bulto
         readonly Preview preview = new Preview();
         CopyFinder finder;
         List<Copies> copies;        // null hasta que se busca
+        const int ShownGroups = 60;
         Action listAction;
         Node tipNode;
         Point tipAt;
@@ -39,7 +40,7 @@ namespace Bulto
             for (int i = 0; i < TabNames.Length; i++)
             {
                 var m = (Mode)i;
-                Get<RadioButton>(TabNames[i]).Click += delegate { ShowMode(m); };
+                Get<RadioButton>(TabNames[i]).Checked += delegate { if (Mode != m) ShowMode(m); };      // Checked y no Click: un lector de pantalla elige sin hacer click
             }
             Btn("ListBtn").Click += delegate { if (listAction != null) listAction(); };
             Btn("BinBtn").Click += delegate { AskEmptyBin(); };
@@ -93,7 +94,7 @@ namespace Bulto
             long sum = 0;
             foreach (Node n in top) sum += n.Size;
             Head("Más pesados", sum, top.Count == 0 ? "No hay archivos de más de 1 MB que se puedan borrar desde acá."
-                : "Los " + top.Count + " archivos más grandes que se pueden borrar. Los de juegos y programas no aparecen: sacarles uno los rompe, conviene desinstalarlos.", null, null);
+                : "Los " + top.Count + " archivos más grandes que se pueden borrar. Los que Bulto reconoce como de juegos o programas no aparecen: sacarles uno los rompe.", null, null);
             foreach (Node n in top) AddRow(n);
         }
 
@@ -103,7 +104,7 @@ namespace Bulto
             if (finder != null) { CopyProgress(); return; }
             if (copies == null)
             {
-                Head("Repetidos", 0, "Busca archivos de más de 1 MB con el contenido exactamente igual. Lee los que pesan lo mismo, así que puede tardar. No mira juegos ni programas, que repiten archivos a propósito.", "Buscar repetidos", FindCopies);
+                Head("Repetidos", 0, "Busca archivos de más de 1 MB con el contenido exactamente igual. Lee los que pesan lo mismo, así que puede tardar. No mira los juegos y programas que reconoce, porque repiten archivos a propósito.", "Buscar repetidos", FindCopies);
                 return;
             }
             copies.RemoveAll(delegate(Copies c)
@@ -114,10 +115,9 @@ namespace Bulto
             long extra = 0;
             foreach (Copies c in copies) extra += c.Extra;
             if (copies.Count == 0) { Head("Repetidos", 0, "No encontré archivos repetidos de más de 1 MB.", "Buscar de nuevo", FindCopies); return; }
-            const int shown = 60;
-            Head("Repetidos", extra, "Las copias que sobran suman " + Fmt.Size(extra) + ". Bulto no te deja marcar una por una todas las copias: siempre queda al menos una." + (copies.Count > shown ? " Se ven los " + shown + " grupos más grandes." : ""),
+            Head("Repetidos", extra, "Las copias que sobran suman " + Fmt.Size(extra) + ". Bulto no te deja marcar una por una todas las copias: siempre queda al menos una." + (copies.Count > ShownGroups ? " Se ven los " + ShownGroups + " grupos más grandes." : ""),
                 "Marcar las que sobran", MarkExtra);
-            for (int i = 0; i < copies.Count && i < shown; i++)
+            for (int i = 0; i < copies.Count && i < ShownGroups; i++)
             {
                 Copies c = copies[i];
                 AddTitle(c.Files.Count + " iguales de " + Fmt.Size(c.Files[0].Size), "Sobran " + Fmt.Size(c.Extra), null, null);
@@ -168,8 +168,9 @@ namespace Bulto
         }
         public void MarkExtra()
         {
-            foreach (Copies c in copies)
+            for (int i = 0; i < copies.Count && i < ShownGroups; i++)       // nunca algo que no esta a la vista
             {
+                Copies c = copies[i];
                 if (c.Files.Exists(delegate(Node n) { return MarkedBy(n) != null; })) continue;      // ya elegiste vos
                 Node keep = c.Files[0];
                 foreach (Node n in c.Files) if (KeepRank(n, DownloadsDir) < KeepRank(keep, DownloadsDir)) keep = n;

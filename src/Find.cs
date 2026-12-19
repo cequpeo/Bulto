@@ -30,16 +30,47 @@ namespace Bulto
         public const int Max = 150;
         public const long MinCopy = 1 << 20;
 
-        static IEnumerable<Node> AllFiles(DirNode root)
+        // Solo archivos del usuario. Los de un juego o programa no se ofrecen sueltos: sacarles uno los rompe.
+        static IEnumerable<Node> UserFiles(DirNode root, Guard g)
         {
             var stack = new Stack<DirNode>();
             stack.Push(root);
             while (stack.Count > 0)
-                foreach (Node n in stack.Pop().Children)
+            {
+                DirNode at = stack.Pop();
+                if (at.Zone != Kind.None || ProjectDirs.Contains(at.Name) || g.InAppData(at.FullPath + "\\") || IsProgram(at, g)) continue;
+                foreach (Node n in at.Children)
                 {
                     var d = n as DirNode;
-                    if (d != null) stack.Push(d); else yield return n;
+                    if (d != null) stack.Push(d);
+                    else if (n.Kind != Kind.Juegos && (n.Kind != Kind.Programas || Kinds.IsSetup(n.Name))) yield return n;
                 }
+            }
+        }
+
+        static readonly HashSet<string> ProjectDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "node_modules", "site-packages", ".git", ".venv", "venv" };
+        static readonly HashSet<string> AppDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "app", "bin", "bin32", "bin64", "x64", "x86", "win32", "win64" };
+
+        // Un programa que anda sin instalarse: un .exe con sus piezas al lado, o en una subcarpeta tipo "app" o "bin".
+        // Descargas, el Escritorio o un disco entero nunca cuentan como programa, aunque tengan esas cosas sueltas.
+        static bool IsProgram(DirNode d, Guard g)
+        {
+            bool found = HasParts(d);
+            for (int i = 0; i < d.Children.Length && !found; i++)
+            {
+                var sub = d.Children[i] as DirNode;
+                found = sub != null && (AppDirs.Contains(sub.Name) || sub.Name.StartsWith("app-", StringComparison.OrdinalIgnoreCase)) && HasParts(sub);
+            }
+            return found && g.Check(d.FullPath, false) == null;
+        }
+        static bool HasParts(DirNode d)
+        {
+            bool exe = false, part = false;
+            foreach (Node n in d.Children)
+                if (n.IsDir) part |= n.Name.Equals("Engine", StringComparison.OrdinalIgnoreCase);
+                else if (n.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) exe = true;
+                else part |= n.Name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase);
+            return exe && part;
         }
         static bool CanGo(Node n, Guard g) { return !n.Has(Mark.Cloud) && !n.Has(Mark.Denied) && g.Check(n.FullPath, n.Has(Mark.System)) == null; }
         static int BySize(Node a, Node b) { int c = b.Size.CompareTo(a.Size); return c != 0 ? c : string.CompareOrdinal(a.Name, b.Name); }
@@ -47,7 +78,7 @@ namespace Bulto
         public static List<Node> Heaviest(DirNode root, Guard g)
         {
             var all = new List<Node>();
-            foreach (Node n in AllFiles(root)) if (n.Size >= 1 << 20 && n.Parent.Zone == Kind.None) all.Add(n);   // un archivo suelto de un juego o programa lo rompe
+            foreach (Node n in UserFiles(root, g)) if (n.Size >= 1 << 20) all.Add(n);
             all.Sort(BySize);
             var top = new List<Node>();
             foreach (Node n in all)
@@ -58,14 +89,12 @@ namespace Bulto
             return top;
         }
 
-        // Solo archivos del usuario: los juegos y programas repiten archivos a proposito y los necesitan.
         public static List<Node> CopyCandidates(DirNode root, Guard g)
         {
             var sizes = new Dictionary<long, List<Node>>();
-            foreach (Node n in AllFiles(root))
+            foreach (Node n in UserFiles(root, g))
             {
-                if (n.Length < MinCopy || n.Has(Mark.Shared) || n.Has(Mark.Cloud) || n.Parent.Zone != Kind.None) continue;
-                if (n.Kind == Kind.Programas && !Kinds.IsInstaller(n.Name)) continue;
+                if (n.Length < MinCopy || n.Has(Mark.Shared) || n.Has(Mark.Cloud)) continue;
                 List<Node> same;
                 if (!sizes.TryGetValue(n.Length, out same)) sizes[n.Length] = same = new List<Node>();
                 same.Add(n);
@@ -74,7 +103,7 @@ namespace Bulto
             foreach (List<Node> same in sizes.Values)
             {
                 if (same.Count < 2) continue;
-                List<Node> ok = same.FindAll(delegate(Node n) { return CanGo(n, g) && !g.InAppData(n.FullPath); });
+                List<Node> ok = same.FindAll(delegate(Node n) { return CanGo(n, g); });
                 if (ok.Count > 1) list.AddRange(ok);
             }
             return list;
