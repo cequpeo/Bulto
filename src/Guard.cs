@@ -68,7 +68,7 @@ namespace Bulto
             g.ProtectTree(Path.Combine(local, "Microsoft"), WhyWindows, false);
             g.ProtectTree(Path.Combine(roaming, "Microsoft"), WhyWindows, false);
             foreach (string s in new[] { user, Path.Combine(user, "AppData"), local, roaming, Path.Combine(user, @"AppData\LocalLow"), Path.Combine(local, "Temp"),
-                Path.Combine(user, "Downloads"), Path.Combine(users, "Public"), dir(Environment.SpecialFolder.DesktopDirectory), dir(Environment.SpecialFolder.MyDocuments),
+                Path.Combine(user, "Downloads"), Find.Downloads(), Path.Combine(users, "Public"), dir(Environment.SpecialFolder.DesktopDirectory), dir(Environment.SpecialFolder.MyDocuments),
                 dir(Environment.SpecialFolder.MyPictures), dir(Environment.SpecialFolder.MyMusic), dir(Environment.SpecialFolder.MyVideos) }) g.ProtectAlone(s, WhyPersonal);
             g.appData.Add(Path.Combine(user, "AppData"));
             g.ProtectAlone(System.Reflection.Assembly.GetExecutingAssembly().Location, "Es Bulto, la app que estás usando.");
@@ -181,10 +181,12 @@ namespace Bulto
         public string Caution(Node n, string path)
         {
             foreach (string c in cloud) if (Inside(path, c)) return "Está en OneDrive: también se borra de la nube.";
-            foreach (string a in appData) if (Inside(path, a)) return "Son datos de un programa: puede perder su configuración.";
+            foreach (string a in appData) if (Inside(path, a + @"\Local\Temp")) return "Son temporales de un programa. Conviene cerrarlo antes.";
+            if (InAppData(path)) return "Son datos de un programa: puede perder su configuración.";
             if (n.Kind == Kind.Juegos) return "Parece de un juego: si está instalado, conviene desinstalarlo.";
             return null;
         }
+        public bool InAppData(string path) { foreach (string a in appData) if (Inside(path, a)) return true; return false; }
         static bool Inside(string path, string dir) { return path.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase); }
     }
 }

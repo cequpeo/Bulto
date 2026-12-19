@@ -35,6 +35,22 @@ namespace Bulto
             return d;
         }
 
+        static readonly HashSet<string> Installers = Set("exe|msi|msix|msixbundle|appx|appxbundle");
+        static readonly HashSet<string> Partials = Set("crdownload|part|partial|download|opdownload");
+        // Solo cosas que se miran o escuchan. Nada que se ejecute: ni programas, ni scripts, ni accesos directos.
+        static readonly HashSet<string> Openable = Set("jpg|jpeg|png|gif|bmp|webp|heic|heif|tif|tiff|cr2|cr3|nef|arw|dng|avif|psd|" +
+            "mp4|mkv|avi|mov|wmv|webm|m4v|flv|mpg|mpeg|m2ts|mts|vob|3gp|ogv|mp3|flac|wav|ogg|m4a|aac|wma|opus|aiff|" +
+            "pdf|txt|docx|xlsx|pptx|rtf|odt|ods|odp|csv|epub|zip|rar|7z");
+        static string ExtOf(string name) { int dot = name.LastIndexOf('.'); return dot < 0 ? "" : name.Substring(dot + 1); }
+        public static bool IsInstaller(string name) { return Installers.Contains(ExtOf(name)); }
+        public static bool IsPartial(string name) { return Partials.Contains(ExtOf(name)); }
+        public static bool CanOpen(Node n) { return !n.IsDir && !n.Has(Mark.Cloud) && Openable.Contains(ExtOf(n.Name)); }
+        public static bool HasPreview(Node n)
+        {
+            Kind k;
+            return !n.IsDir && !n.Has(Mark.Cloud) && n.Size > 0 && Ext.TryGetValue(ExtOf(n.Name), out k) && (k == Kind.Fotos || k == Kind.Videos || ExtOf(n.Name).Equals("pdf", StringComparison.OrdinalIgnoreCase));
+        }
+
         public static Kind OfFile(DirNode parent, string name)
         {
             if (parent.Zone != Kind.None) return parent.Zone;
@@ -103,6 +119,15 @@ namespace Bulto
             int u = -1;
             do { v /= 1024; u++; } while (v >= 999.5 && u < 3);
             return v.ToString(u == 0 || v >= 99.95 ? "0" : "0.#", Es) + " " + Units[u];
+        }
+        public static string Ago(int written, DateTime now)
+        {
+            double days = (now - Node.ToDate(written)).TotalDays;
+            if (written == 0) return "";
+            if (days < 1) return "hoy";
+            if (days < 31) return "hace " + Count((long)days, "día", "días");
+            if (days < 365) return "hace " + Count((long)(days / 30.44), "mes", "meses");
+            return "hace " + Count((long)(days / 365.25) < 1 ? 1 : (long)(days / 365.25), "año", "años");
         }
         public static string Num(long n) { return n.ToString("N0", Es); }
         public static string Count(long n, string one, string many) { return Num(n) + " " + (n == 1 ? one : many); }

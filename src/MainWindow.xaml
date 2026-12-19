@@ -84,6 +84,59 @@
       <Setter Property="Padding" Value="12,0"/>
     </Style>
 
+    <Style x:Key="Tab" TargetType="RadioButton">
+      <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="GroupName" Value="Tabs"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Margin" Value="0,0,2,0"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RadioButton">
+            <Border x:Name="B" CornerRadius="9" Background="{StaticResource None}" BorderBrush="Transparent" BorderThickness="1" Padding="11,0">
+              <ContentPresenter VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="{StaticResource Cream}"/></Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="B" Property="Background" Value="#24203F"/>
+                <Setter Property="Foreground" Value="{StaticResource Cream}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Cream}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Check" TargetType="Button">
+      <Setter Property="Width" Value="44"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentText}"/>
+      <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid Background="{StaticResource None}">
+              <Border x:Name="B" Width="22" Height="22" CornerRadius="11" BorderBrush="#5A5680" BorderThickness="1.5">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Cream}"/></Trigger>
+              <Trigger Property="Tag" Value="si">
+                <Setter TargetName="B" Property="Background" Value="{StaticResource Accent}"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Accent}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Cream}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <Style TargetType="ScrollBar">
       <Setter Property="MinWidth" Value="0"/>
       <Setter Property="Width" Value="6"/>
@@ -117,6 +170,12 @@
     <DockPanel LastChildFill="False" Margin="18,0,0,0">
       <Border x:Name="MarkHost" Width="18" Height="18"/>
       <TextBlock Text="Bulto" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      <StackPanel x:Name="Tabs" Orientation="Horizontal" VerticalAlignment="Center" Margin="22,0,0,0" Visibility="Collapsed">
+        <RadioButton x:Name="Tab0" Style="{StaticResource Tab}" Content="Mapa" IsChecked="True"/>
+        <RadioButton x:Name="Tab1" Style="{StaticResource Tab}" Content="Más pesados"/>
+        <RadioButton x:Name="Tab2" Style="{StaticResource Tab}" Content="Repetidos"/>
+        <RadioButton x:Name="Tab3" Style="{StaticResource Tab}" Content="Temporales y restos"/>
+      </StackPanel>
       <Button x:Name="CloseBtn" DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="46" FontSize="10" Content="&#xE8BB;" ToolTip="Cerrar" Margin="0,0,4,0"/>
       <Button x:Name="MaxBtn" DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="46" FontSize="10" Content="&#xE922;" ToolTip="Agrandar"/>
       <Button x:Name="MinBtn" DockPanel.Dock="Right" Style="{StaticResource IconBtn}" Width="46" FontSize="10" Content="&#xE921;" ToolTip="Minimizar"/>
@@ -133,6 +192,12 @@
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="&#xE8B7;" FontFamily="{StaticResource Icons}" FontSize="16" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
             <TextBlock Text="Elegir una carpeta" Margin="12,0,0,0"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="BinBtn" Style="{StaticResource Soft}" Height="46" HorizontalContentAlignment="Left" Padding="20,0" Margin="0,10,0,0" Visibility="Collapsed">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="&#xE74D;" FontFamily="{StaticResource Icons}" FontSize="16" VerticalAlignment="Center" Foreground="{StaticResource Muted}"/>
+            <TextBlock x:Name="BinText" Margin="12,0,0,0"/>
           </StackPanel>
         </Button>
         <StackPanel x:Name="RecentBox" Margin="0,24,0,0">
@@ -173,6 +238,13 @@
           <TextBlock x:Name="EmptyText" Style="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Margin="0,8,0,0"/>
         </StackPanel>
       </Grid>
+      <DockPanel x:Name="ListPage" Grid.Row="1" Visibility="Collapsed">
+        <DockPanel DockPanel.Dock="Top" Margin="4,2,0,14">
+          <Button x:Name="ListBtn" DockPanel.Dock="Right" Style="{StaticResource Main}" Margin="20,0,0,0"/>
+          <TextBlock x:Name="ListText" Style="{StaticResource Sub}" TextWrapping="Wrap" VerticalAlignment="Center" MaxWidth="760" HorizontalAlignment="Left"/>
+        </DockPanel>
+        <ScrollViewer x:Name="ListScroll" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="ListRows"/></ScrollViewer>
+      </DockPanel>
       <DockPanel Grid.Row="2" Margin="0,10,0,0">
         <Button x:Name="ExplainBtn" DockPanel.Dock="Right" Style="{StaticResource Plain}" Height="30" Padding="10,0" Margin="0,0,-8,0">
           <StackPanel Orientation="Horizontal">
@@ -196,6 +268,7 @@
     <Canvas x:Name="TipLayer" Grid.RowSpan="2" IsHitTestVisible="False">
       <Border x:Name="Tip" CornerRadius="12" Background="#F51E1B38" BorderBrush="#3A3666" BorderThickness="1" Padding="14,11" MaxWidth="400" Visibility="Collapsed">
         <StackPanel>
+          <Image x:Name="TipImage" MaxWidth="280" MaxHeight="210" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Left" Margin="0,2,0,9" Visibility="Collapsed"/>
           <TextBlock x:Name="TipName" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap"/>
           <TextBlock x:Name="TipSize" Margin="0,3,0,0" TextWrapping="Wrap"/>
           <TextBlock x:Name="TipPath" Style="{StaticResource Sub}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>

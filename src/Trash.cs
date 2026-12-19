@@ -15,9 +15,11 @@ namespace Bulto
         public string Path, Caution, Problem;   // con Problem no se borra
         public long Id, Size, Length;
         public bool Shared, Done;
+        public Kept Kept;                       // si es una copia repetida, con cual se queda
     }
+    public class Kept { public string Path; public long Id, Written, Mine; }
 
-    // Manda cosas a la Papelera. No existe ningun camino que borre definitivo:
+    // Manda cosas a la Papelera. Por aca no hay ningun camino que borre definitivo:
     // se revisa antes si entran y, si Windows igual avisa que no las puede reciclar, se corta.
     public class Trash
     {
@@ -25,10 +27,11 @@ namespace Bulto
         public Trash(Guard g) { guard = g; }
 
         // ---------- revision ----------
-        public Doomed Check(Node n, CancelFlag cancel)
+        public Doomed Check(Node n, CancelFlag cancel) { return Check(n, cancel, null); }
+        public Doomed Check(Node n, CancelFlag cancel, Kept kept)
         {
             string path = n.FullPath;
-            var d = new Doomed { Node = n, Path = path, Id = n.Id, Size = n.Size, Length = n.Length, Shared = n.Has(Mark.Shared) };
+            var d = new Doomed { Node = n, Path = path, Id = n.Id, Size = n.Size, Length = n.Length, Shared = n.Has(Mark.Shared), Kept = kept };
             d.Problem = Refuse(d, n.Has(Mark.System));
             if (d.Problem != null) return d;
 
@@ -67,6 +70,12 @@ namespace Bulto
             if (!string.Equals(f.Path, d.Path, StringComparison.OrdinalIgnoreCase) || (d.Id != 0 && f.Id != d.Id))
                 return "Cambió desde el análisis. Volvé a analizar.";
             if ((f.Attr & 4) != 0 && !system) return "Es del sistema.";
+            if (d.Kept != null)
+            {
+                // La copia que queda tiene que seguir ahi, y ninguna de las dos puede haber cambiado desde que se compararon
+                Disk.Found k = Disk.Look(d.Kept.Path);
+                if (k == null || k.Id != d.Kept.Id || k.Written != d.Kept.Written || f.Written != d.Kept.Mine) return "Alguna de las copias cambió. Buscá repetidos de nuevo.";
+            }
             return null;
         }
 
@@ -102,10 +111,13 @@ namespace Bulto
 
         // ---------- borrado ----------
         // Cada cosa va por separado: si una falla, las demas siguen.
-        public void Send(List<Doomed> list, Func<string, Bin> binOf)
+        public void Send(List<Doomed> list, Func<string, Bin> binOf) { Send(list, binOf, delegate { }); }
+        public void Send(List<Doomed> list, Func<string, Bin> binOf, Action<int> progress)
         {
+            int at = 0;
             foreach (Doomed d in list)
             {
+                progress(++at);
                 if (d.Problem != null) continue;
                 d.Problem = Refuse(d, false) ?? RoomProblem(binOf(d.Path.Substring(0, 3)), Math.Max(d.Size, d.Length), Math.Max(d.Size, d.Length));
                 if (d.Problem != null) continue;
@@ -224,7 +236,7 @@ namespace Bulto
     // Cuanto entra en la Papelera de un disco. Solo lee la configuracion de Windows.
     public class Bin
     {
-        public long Capacity, Used;
+        public long Capacity, Used, Items;
         public bool Off;
 
         public static Bin Of(string root)
@@ -254,9 +266,24 @@ namespace Bulto
                         }
             }
             var info = new BinInfo { Size = Marshal.SizeOf(typeof(BinInfo)) };
-            if (SHQueryRecycleBinW(root, ref info) >= 0) b.Used = info.Bytes;
+            if (SHQueryRecycleBinW(root, ref info) >= 0) { b.Used = info.Bytes; b.Items = info.Items; }
             return b;
         }
+
+        // Lo unico en Bulto que borra para siempre. Se llama solo despues de confirmar.
+        public static bool Empty(string[] roots)
+        {
+            bool ok = true;
+            foreach (string r in roots)
+            {
+                if (r == null || r.Length != 3 || !r.EndsWith(@":\")) { ok = false; continue; }     // sin disco, Windows vaciaria todas
+                var info = new BinInfo { Size = Marshal.SizeOf(typeof(BinInfo)) };
+                if (SHQueryRecycleBinW(r, ref info) >= 0 && info.Items == 0) continue;      // vacia: Windows daria error
+                ok &= SHEmptyRecycleBinW(IntPtr.Zero, r, 0x1 | 0x2 | 0x4) >= 0;             // sin preguntar de nuevo, sin ventana, sin sonido
+            }
+            return ok;
+        }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHEmptyRecycleBinW(IntPtr owner, string root, uint flags);
 
         [StructLayout(LayoutKind.Sequential)] struct BinInfo { public int Size; public long Bytes, Items; }
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHQueryRecycleBinW(string root, ref BinInfo info);

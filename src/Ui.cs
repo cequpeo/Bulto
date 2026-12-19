@@ -22,7 +22,7 @@ using IOPath = System.IO.Path;
 namespace Bulto
 {
     // La ventana. Con un mapa quieto en pantalla no hay ningun reloj corriendo.
-    public class Ui
+    public partial class Ui
     {
         public readonly Window Win;
         public readonly MapView View = new MapView();
@@ -55,6 +55,7 @@ namespace Bulto
             View.IsMarked = delegate(Node n) { return MarkedBy(n) != null; };
             View.CanMark = delegate(Node n) { return MarkedBy(n) != null || WhyNot(n) == null; };
             Wire();
+            WireLists();
             RestoreWindow();
             ShowHome(null);
         }
@@ -173,7 +174,7 @@ namespace Bulto
             store.Save();
         }
 
-        void Page(string name) { foreach (string p in new[] { "HomePage", "ScanPage", "MapPage" }) Show(Get<UIElement>(p), p == name); Show(Get<Border>("Tip"), false); }
+        void Page(string name) { foreach (string p in new[] { "HomePage", "ScanPage", "MapPage" }) Show(Get<UIElement>(p), p == name); Show(Get<StackPanel>("Tabs"), name == "MapPage"); HideTip(); }
 
         // ---------- inicio ----------
         public void ShowHome(string error)
@@ -202,6 +203,7 @@ namespace Bulto
                 recent.Children.Add(b);
             }
             Show(Get<StackPanel>("RecentBox"), recent.Children.Count > 0);
+            RefreshBinButton();
             Page("HomePage");
         }
 
@@ -271,6 +273,7 @@ namespace Bulto
 
         void ShowProgress()
         {
+            CopyProgress();
             if (scanner == null) return;
             long bytes = Interlocked.Read(ref scanner.Bytes);
             Txt("ScanBytes").Text = Fmt.Size(bytes);
@@ -285,7 +288,7 @@ namespace Bulto
         {
             if (s != scanner) return;
             scanner = null;
-            tick.Stop();
+            if (finder == null) tick.Stop();
             Get<Border>("ScanBar").BeginAnimation(FrameworkElement.MarginProperty, null);
             if (r == null)
             {
@@ -298,12 +301,24 @@ namespace Bulto
 
         public void ShowResult(ScanResult r)
         {
+            ForgetLists();
             Result = r;
             marked.Clear();
+            ShowMode0();
             Page("MapPage");
             Win.UpdateLayout();
             Go(LevelOf(r.Root, null), 0, null);
             MarksChanged();
+        }
+
+        void ShowMode0()
+        {
+            Level = null;
+            Mode = Mode.Map;
+            Get<RadioButton>("Tab0").IsChecked = true;
+            Show(Get<Grid>("MapHost"), true);
+            Show(Get<DockPanel>("ListPage"), false);
+            Show(Get<WrapPanel>("Legend"), true);
         }
 
         // ---------- moverse ----------
@@ -311,6 +326,8 @@ namespace Bulto
 
         void Go(Level l, int zoom, Func<Tile, bool> through)
         {
+            Level = l;
+            if (Mode != Mode.Map) ShowMode0();
             Level = l;
             View.Show(l, zoom, through);
             RefreshLevel();
@@ -331,6 +348,7 @@ namespace Bulto
         }
         public void Back()
         {
+            if (Mode != Mode.Map) { ShowMode(Mode.Map); return; }
             if (Level == null || Level.Up == null) { ShowHome(null); return; }
             Level old = Level;
             Go(old.Up, -1, delegate(Tile t) { return old.IsGroup ? t.IsRest : t.Node == old.Dir; });
@@ -399,7 +417,7 @@ namespace Bulto
 
         void RefreshRest()
         {
-            if (Level == null) return;
+            if (Level == null || Mode != Mode.Map) return;
             Map m = View.Map;
             bool show = m.Total > 0 && m.Rest.Count > 0;
             Show(Btn("RestBtn"), show);
@@ -411,7 +429,7 @@ namespace Bulto
         void Tip(Tile t, Point p)
         {
             var tip = Get<Border>("Tip");
-            if (t == null || Get<Popup>("Menu").IsOpen) { Show(tip, false); return; }
+            if (t == null || Get<Popup>("Menu").IsOpen) { HideTip(); return; }
             if (tip.Tag != t || !Shown(tip))
             {
                 tip.Tag = t;
@@ -438,17 +456,12 @@ namespace Bulto
                 Txt("TipNote").Text = note ?? "";
                 Show(Txt("TipNote"), note != null);
                 Txt("TipHint").Text = hint;
+                Show(Txt("TipPath"), true);
+                AskPreview(t.Node);
                 Show(tip, true);
-                tip.Measure(new Size(400, double.PositiveInfinity));
             }
-            var layer = Get<Canvas>("TipLayer");
-            Point at = View.TranslatePoint(p, layer);
-            double w = tip.DesiredSize.Width, h = tip.DesiredSize.Height;
-            double x = at.X + 18, y = at.Y + 20;
-            if (x + w > layer.ActualWidth - 8) x = at.X - w - 12;
-            if (y + h > layer.ActualHeight - 8) y = at.Y - h - 12;
-            Canvas.SetLeft(tip, Math.Max(8, x));
-            Canvas.SetTop(tip, Math.Max(8, y));
+            tipAt = View.TranslatePoint(p, Get<Canvas>("TipLayer"));
+            PlaceTip();
         }
 
         // ---------- menu ----------
@@ -461,6 +474,8 @@ namespace Bulto
             list.Children.Add(new TextBlock { Text = Fmt.Size(n.Size), Style = Res("Sub"), Margin = new Thickness(12, 1, 12, 6) });
             var d = n as DirNode;
             if (d != null) AddMenu("\uE838", "Entrar", delegate { Enter(d); });
+            if (Kinds.CanOpen(n)) AddMenu("\uE768", "Abrir", delegate { OpenFile(n); });
+            if (Mode != Mode.Map) AddMenu("\uF0E2", "Ver en el mapa", delegate { ShowInMap(n); });
             AddMenu("\uE8A7", "Abrir ubicación", delegate { OpenLocation(path); });
             Blocked no = WhyNot(n);
             Node by = MarkedBy(n);
@@ -471,7 +486,7 @@ namespace Bulto
                 if (no.Uninstall) AddMenu("\uE74D", "Desinstalar desde Windows", delegate { Open("ms-settings:appsfeatures", null); });
                 list.Children.Add(new TextBlock { Text = no.Why, Style = Res("Sub"), FontSize = 12, TextWrapping = TextWrapping.Wrap, MaxWidth = 270, Margin = new Thickness(12, 6, 12, 8), HorizontalAlignment = HorizontalAlignment.Left });
             }
-            Show(Get<Border>("Tip"), false);
+            HideTip();
             if (Win.IsVisible) Get<Popup>("Menu").IsOpen = true;
         }
         void AddMenu(string icon, string text, Action go)
@@ -482,6 +497,23 @@ namespace Bulto
             var b = new Button { Style = Res("MenuItem"), Content = row };
             b.Click += delegate { Get<Popup>("Menu").IsOpen = false; go(); };
             Get<StackPanel>("MenuList").Children.Add(b);
+        }
+
+        void OpenFile(Node n)
+        {
+            string path = n.FullPath;
+            Disk.Found f = Disk.Look(path);
+            if (f == null || path.Length >= 260 || (n.Id != 0 && f.Id != n.Id)) { Say("No se pudo abrir", "Ya no está ahí o cambió. Volvé a analizar para actualizar el mapa."); return; }
+            Open(path, null);
+        }
+        // Abre en el mapa la carpeta donde esta
+        public void ShowInMap(Node n)
+        {
+            var path = new List<DirNode>();
+            for (DirNode d = n.Parent; d != null; d = d.Parent) path.Insert(0, d);
+            Level l = null;
+            foreach (DirNode d in path) l = LevelOf(d, l);
+            Go(l, 0, null);
         }
 
         void OpenLocation(string path)
@@ -511,6 +543,7 @@ namespace Bulto
             else
             {
                 if (WhyNot(n) != null) return;
+                if (IsLastCopy(n)) { Say("Dejá al menos una copia", "Las otras copias de este archivo ya están marcadas. Si querés borrar esta, desmarcá otra."); return; }
                 marked.RemoveAll(delegate(Node m) { return Tree.IsInside(m, n); });      // ya van adentro de la carpeta
                 marked.Add(n);
             }
@@ -523,6 +556,7 @@ namespace Bulto
             Show(Get<Border>("MarkBar"), marked.Count > 0);
             Txt("MarkText").Text = Fmt.Count(marked.Count, "marcado", "marcados") + " · " + Fmt.Size(size);
             View.Redraw();
+            RefreshChecks();
         }
 
         // ---------- ventanitas ----------
@@ -538,7 +572,7 @@ namespace Bulto
             onOk = okDo;
             onCancel = cancelDo;
             Get<StackPanel>("DialogList").Children.Clear();
-            Show(Get<Border>("Tip"), false);
+            HideTip();
             Show(Get<Grid>("Dialog"), true);
             if (cancel != null) Btn("DialogCancel").Focus(); else if (ok != null) Btn("DialogOk").Focus();
         }
@@ -571,6 +605,7 @@ namespace Bulto
                 long gap = r.Used - r.Root.Size;
                 Row("Windows dice que hay usado", Fmt.Size(r.Used), false);
                 Row("Bulto encontró", Fmt.Size(r.Root.Size), false);
+                if (r.Binned > 0) { gap -= r.Binned; Row("Mandaste a la Papelera desde entonces", Fmt.Size(r.Binned), false); }
                 Row(gap >= 0 ? "Sin explicar" : "Bulto contó de más", Fmt.Size(Math.Abs(gap)), true);
                 if (gap < 0) Note("Puede pasar por poco", "Si algún archivo cambió durante el análisis, las dos cuentas no coinciden.");
                 else Note("Qué suele haber ahí", "Lo que guardan las carpetas que no se pudieron leer y cosas internas de Windows que no son archivos comunes, como el índice del disco y los puntos de restauración. Bulto no puede medirlas por separado.");
@@ -597,6 +632,7 @@ namespace Bulto
             var flag = new CancelFlag();
             checking = flag;
             var nodes = new List<Node>(marked);
+            List<Kept> kept = nodes.ConvertAll(delegate(Node n) { return KeptFor(n); });
             OpenDialog("Revisando lo marcado…", "Se vuelve a medir antes de preguntarte.", null, null, "Cancelar", delegate { flag.Cancel(); });
             new Thread(delegate()
             {
@@ -604,9 +640,9 @@ namespace Bulto
                 string error = null;
                 try
                 {
-                    foreach (Node n in nodes)
+                    for (int i = 0; i < nodes.Count; i++)
                     {
-                        Doomed d = flag.Cancelled ? null : trash.Check(n, flag);
+                        Doomed d = flag.Cancelled ? null : trash.Check(nodes[i], flag, kept[i]);
                         if (d == null) break;
                         list.Add(d);
                     }
@@ -628,7 +664,12 @@ namespace Bulto
             List<Doomed> good = list.FindAll(delegate(Doomed d) { return d.Problem == null; });
             long size = 0;
             bool shared = false;
-            foreach (Doomed d in good) { size += d.Size; shared |= d.Shared; }
+            foreach (Doomed d in good)
+            {
+                size += d.Size;
+                shared |= d.Shared;
+                if (HasAllCopies(d.Node)) d.Caution = "Incluye todas las copias de algún archivo repetido: no va a quedar ninguna.";
+            }
             if (good.Count == 0) OpenDialog("Esto no se puede borrar desde acá", "No se borró nada.", "Entendido", CloseDialog, null, CloseDialog);
             else OpenDialog("¿Mandar esto a la Papelera?",
                 "Son " + Fmt.Size(size) + ". El espacio se libera recién cuando vacíes la Papelera. Hasta entonces lo podés recuperar desde ahí." + (shared ? " Puede liberar un poco menos: hay archivos que también figuran en otra carpeta." : ""),
@@ -660,7 +701,8 @@ namespace Bulto
             if (deleting) return;
             deleting = true;
             OpenDialog("Mandando a la Papelera…", null, null, null, null, null);
-            Trash.RunSta(delegate { trash.Send(list, BinOf); }, delegate(Exception error)
+            Action<int> progress = delegate(int i) { if (list.Count > 1) Win.Dispatcher.BeginInvoke(new Action(delegate { if (deleting) Txt("DialogTitle").Text = "Mandando a la Papelera… " + i + " de " + list.Count; })); };
+            Trash.RunSta(delegate { trash.Send(list, BinOf, progress); }, delegate(Exception error)
             {
                 Win.Dispatcher.BeginInvoke(new Action(delegate { deleting = false; Sent(list, error); }));
             });
@@ -678,10 +720,13 @@ namespace Bulto
                     marked.Remove(d.Node);
                     Tree.Remove(d.Node);
                 }
+            Result.Binned += size;
+            Mode was = Mode;
             RebuildLevels();
+            if (was != Mode.Map) ShowMode(was);
             string problem = error == null ? "" : " Hubo un problema: " + error.Message;
             if (done == 0) OpenDialog("No se borró nada", "Todo sigue donde estaba." + problem, "Entendido", CloseDialog, null, CloseDialog);
-            else OpenDialog("Listo, " + Fmt.Size(size) + " en la Papelera", "El espacio se libera cuando la vacíes." + problem, "Abrir la Papelera", delegate { CloseDialog(); Open("explorer.exe", "shell:RecycleBinFolder"); }, "Cerrar", CloseDialog);
+            else OpenDialog("Listo, " + Fmt.Size(size) + " en la Papelera", "El espacio se libera cuando la vacíes." + problem, "Vaciar la Papelera", delegate { CloseDialog(); AskEmptyBin(); }, "Dejarlo ahí", CloseDialog);
             foreach (Doomed d in list) if (!d.Done) { if (d.Problem == null) d.Problem = "No se llegó a borrar."; DoomedRow(d); }
         }
 

@@ -22,6 +22,12 @@ namespace Bulto
         public long Id;         // numero de archivo en el disco; 0 si no hay
         public Kind Kind;
         public Mark Flags;
+        public int Written;     // ultima modificacion, en minutos desde el 2000
+
+        static readonly DateTime Start = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        public static int Minutes(DateTime utc) { return (int)Math.Max(-1e9, Math.Min(1e9, (utc - Start).TotalMinutes)); }
+        public static int FromFileTime(long t) { return t <= 0 || t > 2650467743999999999 ? 0 : Minutes(DateTime.FromFileTimeUtc(t)); }
+        public static DateTime ToDate(int minutes) { return Start.AddMinutes(minutes); }
 
         public bool Has(Mark m) { return (Flags & m) != 0; }
         public bool IsDir { get { return this is DirNode; } }
@@ -61,6 +67,7 @@ namespace Bulto
         public List<string> Denied = new List<string>();
         public int Links, SharedFiles, CloudFiles;
         public long SharedBytes, CloudBytes, SqueezedBytes;
+        public long Binned;                 // lo que se mando a la Papelera desde entonces: sigue ocupando
         public TimeSpan Time;
     }
 
@@ -215,7 +222,7 @@ namespace Bulto
                             if ((tag & 0x20000000) != 0) links++;                   // enlace o junction: apunta a otro lado
                             else if ((attr & Directory) != 0)
                             {
-                                var d = new DirNode { Name = name, Parent = dir, Id = id, Zone = Kinds.ZoneOf(dir, name) };
+                                var d = new DirNode { Name = name, Parent = dir, Id = id, Written = Node.FromFileTime(Marshal.ReadInt64(p, 24)), Zone = Kinds.ZoneOf(dir, name) };
                                 if ((attr & SystemAttr) != 0) d.Flags |= Mark.System;
                                 found.Add(d);
                                 // Carpeta de OneDrive que todavia no bajo: abrirla la descargaria.
@@ -233,7 +240,7 @@ namespace Bulto
                                     if (real >= 0) size = real;
                                     if (size < length) squeezed += length - size;
                                 }
-                                var f = new Node { Name = name, Parent = dir, Size = size, Length = length, Id = id };
+                                var f = new Node { Name = name, Parent = dir, Written = Node.FromFileTime(Marshal.ReadInt64(p, 24)), Size = size, Length = length, Id = id };
                                 f.Kind = Kinds.OfFile(dir, name);
                                 if ((attr & SystemAttr) != 0) f.Flags |= Mark.System;
                                 if (remote && size < length) { f.Flags |= Mark.Cloud; cloud += length - size; cloudFiles++; }
@@ -445,15 +452,25 @@ namespace Bulto
         static string Trim(string p) { return p.Length > 3 ? p.TrimEnd('\\') : p; }
 
         // Que hay ahora mismo en esa ruta, sin seguir enlaces. Null si no existe o no se puede mirar.
-        public class Found { public string Path; public long Id; public uint Attr, Links; public bool IsLink; }
+        public class Found { public string Path; public long Id, Length, Written; public uint Attr, Links; public bool IsLink; }
         public static Found Look(string path)
         {
-            using (SafeFileHandle h = CreateFileW(Long(path), 0x80, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero))
-            {
-                Info i;
-                if (h.IsInvalid || !GetFileInformationByHandle(h, out i)) return null;
-                return new Found { Path = FinalPath(h), Id = ((long)i.IdHigh << 32) | i.IdLow, Attr = i.Attr, Links = i.Links, IsLink = (i.Attr & 0x400) != 0 };
-            }
+            using (SafeFileHandle h = CreateFileW(Long(path), 0x80, 7, IntPtr.Zero, 3, 0x02200000, IntPtr.Zero)) return Read(h);
+        }
+        static Found Read(SafeFileHandle h)
+        {
+            Info i;
+            if (h.IsInvalid || !GetFileInformationByHandle(h, out i)) return null;
+            return new Found { Path = FinalPath(h), Id = ((long)i.IdHigh << 32) | i.IdLow, Length = ((long)i.SizeHigh << 32) | i.SizeLow, Written = i.Written, Attr = i.Attr, Links = i.Links, IsLink = (i.Attr & 0x400) != 0 };
+        }
+        // Para leer el contenido, sin bajar nada de la nube. Null si no se puede.
+        public static SafeFileHandle OpenRead(string path, out Found now)
+        {
+            SafeFileHandle h = CreateFileW(Long(path), 0x80000000, 7, IntPtr.Zero, 3, 0x08100000, IntPtr.Zero);
+            now = Read(h);
+            if (now != null) return h;
+            h.Dispose();
+            return null;
         }
 
         public static string VolumeOf(string path)
