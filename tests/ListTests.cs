@@ -62,12 +62,13 @@ namespace Bulto
             foreach (string n in new[] { "a.JPG", "b.mp4", "c.pdf", "d.txt", "e.zip" }) Ok(Kinds.CanOpen(new Node { Name = n, Size = 1 }), "ofrece abrir " + n);
 
             // En la ventana
-            Ui ui = NewUi(dir);
+            Ui ui = NewUi(dir, new Guard());        // la carpeta de prueba puede estar en AppData, que normalmente se saltea
             ui.TempDir = t + @"\temp"; ui.CrashDir = t + @"\errores"; ui.DownloadsDir = t + @"\bajadas";
             ui.Start(t);
             Pump(delegate { return !ui.Busy; });
             Lay(ui, 1180, 760);
-            ui.ShowMode(Mode.Heavy);
+            ui.Get<RadioButton>("Tab1").IsChecked = true;
+            Ok(ui.Mode == Mode.Heavy, "la lista cambia aunque no haya click");
             Ok(Visible(ui, "ListPage") && !Visible(ui, "MapHost") && ui.Get<StackPanel>("ListRows").Children.Count == 10, "lista de pesados: " + ui.Get<StackPanel>("ListRows").Children.Count);
             ((Button)((DockPanel)ui.Get<StackPanel>("ListRows").Children[1]).Children[0]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             Ok(ui.Marked.Count == 1 && ui.Marked[0].Name == "grande.mkv", "marcar desde la lista");
@@ -156,6 +157,56 @@ namespace Bulto
             var f = new CopyFinder();
             f.Cancel();
             Ok(f.Run(Find.CopyCandidates(ui.Result.Root, new Guard())) == null, "cancelar la comparacion");
+        }
+
+        static void Portable(string dir)
+        {
+            string t = Path.Combine(dir, "portatiles");
+            foreach (string c in new[] { "uno", "dos" })
+            {
+                string p = t + @"\" + c;
+                Make(p + @"\Charla\app\charla.exe", 2 * MB);
+                Make(p + @"\Charla\app\pieza.dll", MB);
+                Make(p + @"\Charla\app\resources\todo.asar", 3 * MB);
+                Make(p + @"\Charla\Perfil\datos.bin", 4 * MB);
+                Make(p + @"\Motor\juego.exe", MB);
+                Make(p + @"\Motor\Engine\x.txt", 10);
+                Make(p + @"\Motor\Contenido\intro.mp4", 5 * MB);
+                Make(p + @"\web\node_modules\x\motor.bin", 6 * MB);
+                Make(p + @"\suelto\programa.exe", 7 * MB);
+                Make(p + @"\suelto\nivel.pak", 8 * MB);
+                Make(p + @"\suelto\Mi Setup.exe", 9 * MB);
+            }
+            Make(t + @"\bajadas\algo.exe", MB);
+            Make(t + @"\bajadas\algo.dll", MB);
+            Make(t + @"\bajadas\foto.zip", 10 * MB);
+            ScanResult r = Scan(t);
+            var g = new Guard();
+            g.ProtectAlone(t + @"\bajadas", "prueba");
+            Eq("foto.zip,Mi Setup.exe,Mi Setup.exe", Names(Find.Heaviest(r.Root, g)), "pesados: nada de programas portatiles, juegos ni proyectos");
+            Eq("Mi Setup.exe,Mi Setup.exe", Names(Find.CopyCandidates(r.Root, g)), "repetidos: tampoco");
+            if (Guard.ForThisPc().InAppData(t)) Eq(0, Find.Heaviest(r.Root, Guard.ForThisPc()).Count, "pesados: nada de AppData");
+            Eq(0, Find.Heaviest(Scan(t + @"\uno\Charla").Root, new Guard()).Count, "tampoco si se elige mirar el programa mismo");
+
+            // Con muchos grupos, el boton marca solo los que se ven
+            string m = Path.Combine(dir, "muchos");
+            for (int i = 0; i < 65; i++) { Make(m + @"\a\" + i + ".zip", 5000); Make(m + @"\b\" + i + ".zip", 5000); }
+            Ui ui = NewUi(dir, new Guard());
+            ui.Start(m);
+            Pump(delegate { return !ui.Busy; });
+            Lay(ui, 1180, 760);
+            ui.ShowMode(Mode.Copies);
+            var groups = new List<Copies>();
+            for (int i = 0; i < 65; i++)
+            {
+                var c = new Copies();
+                c.Files.Add(FindNode(ui.Result.Root, @"a\" + i + ".zip"));
+                c.Files.Add(FindNode(ui.Result.Root, @"b\" + i + ".zip"));
+                groups.Add(c);
+            }
+            ui.ShowFound(groups);
+            ui.MarkExtra();
+            Eq(60, ui.Marked.Count, "marca solo los grupos a la vista");
         }
 
         static void Previews(string dir)

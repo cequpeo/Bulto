@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Runtime.Versioning;
 
@@ -50,6 +50,7 @@ namespace Bulto
                 Run("ventana", delegate { Window(dir); });
                 Run("listas", delegate { Lists(dir); });
                 Run("repetidos", delegate { Repeated(dir); });
+            Run("portatiles", delegate { Portable(dir); });
                 Run("vista previa", delegate { Previews(dir); });
                 Run("vaciar (simulado)", delegate { Emptying(dir); });
                 Run("capturas", delegate { Shots(dir, Path.Combine(here, "capturas")); });
