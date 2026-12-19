@@ -20,8 +20,8 @@ Como el programa no está firmado, Windows puede mostrar un aviso la primera vez
 
 Arriba hay tres listas. Nada se marca solo.
 
-- **Más pesados:** los archivos más grandes que se pueden borrar. Los de juegos y programas no aparecen, porque sacarles uno los rompe.
-- **Repetidos:** archivos de más de 1 MB con el contenido exactamente igual. Compara el contenido entero, no el nombre. Antes de borrar una copia comprueba que la otra siga ahí.
+- **Más pesados:** los archivos más grandes que se pueden borrar. Los que Bulto reconoce como de juegos o programas no aparecen, porque sacarles uno los rompe. Puede no reconocer alguno: mirá la ruta antes de borrar.
+- **Repetidos:** archivos de más de 1 MB con el contenido exactamente igual. Compara el contenido entero, no el nombre. Tampoco mira los juegos y programas que reconoce. Antes de borrar una copia comprueba que la otra siga ahí.
 - **Temporales y restos:** temporales que nadie tocó en una semana, informes de errores, descargas sin terminar e instaladores viejos.
 
 Al pasar el mouse por una foto, un video o un documento se ve una miniatura, si Windows puede hacerla.
