@@ -33,7 +33,7 @@ namespace Bulto
             }
         }
         static ScanResult Scan(string path) { return new Scanner().Run(path); }
-        static Node Find(DirNode d, string path)
+        static Node FindNode(DirNode d, string path)
         {
             Node n = d;
             foreach (string part in path.Split('\\'))
@@ -56,15 +56,15 @@ namespace Bulto
             ScanResult r = Scan(t);
             Eq(15 * MB + 500 * 4096, r.Root.Size, "total de la carpeta conocida");
             Eq(507 - 1, r.Root.Files, "cantidad de archivos");
-            Eq(6 * MB, Find(r.Root, "a").Size, "subcarpeta a");
-            Eq(3 * MB, Find(r.Root, @"a\b").Size, "subcarpeta a\\b");
-            Eq(0, Find(r.Root, "vacia").Size, "carpeta vacia");
-            Eq(500 * 4096, Find(r.Root, "muchos").Size, "500 archivos chicos");
+            Eq(6 * MB, FindNode(r.Root, "a").Size, "subcarpeta a");
+            Eq(3 * MB, FindNode(r.Root, @"a\b").Size, "subcarpeta a\\b");
+            Eq(0, FindNode(r.Root, "vacia").Size, "carpeta vacia");
+            Eq(500 * 4096, FindNode(r.Root, "muchos").Size, "500 archivos chicos");
             Ok(r.Denied.Count == 0 && r.Links == 0 && !r.IsVolume && r.Used == -1, "carpeta normal sin avisos");
-            Ok(Find(r.Root, @"steamapps\common\Juego\datos.bin").Kind == Kind.Juegos, "lo de steamapps es de juegos");
-            Ok(Find(r.Root, "steamapps").Kind == Kind.Juegos && r.Root.Kind == Kind.Juegos, "el color de la carpeta es el de lo que mas pesa");
-            Ok(Find(r.Root, @"a\uno.mp4").Kind == Kind.Videos && Find(r.Root, @"a\b\dos.jpg").Kind == Kind.Fotos, "tipo por extension");
-            Eq(t + @"\a\b\c\tres.exe", Find(r.Root, @"a\b\c\tres.exe").FullPath, "ruta completa");
+            Ok(FindNode(r.Root, @"steamapps\common\Juego\datos.bin").Kind == Kind.Juegos, "lo de steamapps es de juegos");
+            Ok(FindNode(r.Root, "steamapps").Kind == Kind.Juegos && r.Root.Kind == Kind.Juegos, "el color de la carpeta es el de lo que mas pesa");
+            Ok(FindNode(r.Root, @"a\uno.mp4").Kind == Kind.Videos && FindNode(r.Root, @"a\b\dos.jpg").Kind == Kind.Fotos, "tipo por extension");
+            Eq(t + @"\a\b\c\tres.exe", FindNode(r.Root, @"a\b\c\tres.exe").FullPath, "ruta completa");
             for (int i = 1; i < r.Root.Children.Length; i++) Ok(r.Root.Children[i - 1].Size >= r.Root.Children[i].Size, "ordenado de mayor a menor");
 
             // Contra lo que dice Windows archivo por archivo
@@ -74,9 +74,9 @@ namespace Bulto
             for (int w = 1; w <= 8; w *= 2) Eq(r.Root.Size, new Scanner(w).Run(t).Root.Size, "mismo total con " + w + " hilos");
 
             long before = r.Root.Size;
-            Tree.Remove(Find(r.Root, @"a\b"));
+            Tree.Remove(FindNode(r.Root, @"a\b"));
             Eq(before - 3 * MB, r.Root.Size, "sacar del mapa descuenta arriba");
-            Eq(3 * MB, Find(r.Root, "a").Size, "sacar del mapa descuenta en el medio");
+            Eq(3 * MB, FindNode(r.Root, "a").Size, "sacar del mapa descuenta en el medio");
             long kinds = 0;
             foreach (long k in r.Root.KindBytes) kinds += k;
             Eq(r.Root.Size, kinds, "la suma por tipos cierra");
@@ -103,11 +103,11 @@ namespace Bulto
             Cmd("compact.exe", "/c \"" + c + "\\ntfs.bin\"");
             Cmd("compact.exe", "/c /exe:lzx \"" + c + "\\lzx.bin\"");
             r = Scan(c);
-            Console.WriteLine("  comprimidos: ntfs {0}, lzx {1}, normal {2}", Find(r.Root, "ntfs.bin").Size, Find(r.Root, "lzx.bin").Size, Find(r.Root, "normal.bin").Size);
+            Console.WriteLine("  comprimidos: ntfs {0}, lzx {1}, normal {2}", FindNode(r.Root, "ntfs.bin").Size, FindNode(r.Root, "lzx.bin").Size, FindNode(r.Root, "normal.bin").Size);
             foreach (string n in new[] { "ntfs.bin", "lzx.bin", "normal.bin" })
-                Eq(Disk.RealSize(c, n), Find(r.Root, n).Size, n + " igual a lo que dice Windows que ocupa");
-            Eq(8 * MB, Find(r.Root, "normal.bin").Size, "normal ocupa lo que pesa");
-            Ok(Find(r.Root, "ntfs.bin").Size < MB && r.SqueezedBytes > 7 * MB, "comprimido ocupa menos");
+                Eq(Disk.RealSize(c, n), FindNode(r.Root, n).Size, n + " igual a lo que dice Windows que ocupa");
+            Eq(8 * MB, FindNode(r.Root, "normal.bin").Size, "normal ocupa lo que pesa");
+            Ok(FindNode(r.Root, "ntfs.bin").Size < MB && r.SqueezedBytes > 7 * MB, "comprimido ocupa menos");
             Eq(24 * MB, r.Root.Length, "tamano dicho de los comprimidos");
 
             // Sin permiso
@@ -121,7 +121,7 @@ namespace Bulto
                 r = Scan(d);
                 Eq(MB, r.Root.Size, "lo que no se lee no suma");
                 Ok(r.Denied.Count == 1 && r.Denied[0] == d + @"\cerrada", "carpeta sin permiso informada");
-                Ok(Find(r.Root, "cerrada").Has(Mark.Denied) && r.Root.DeniedInside == 1, "carpeta marcada como no leida");
+                Ok(FindNode(r.Root, "cerrada").Has(Mark.Denied) && r.Root.DeniedInside == 1, "carpeta marcada como no leida");
             }
             finally { Cmd("icacls.exe", "\"" + d + "\\cerrada\" /remove:d " + me); }
 
@@ -300,7 +300,7 @@ namespace Bulto
             var guard = Guard.ForThisPc();
             var trash = new Trash(guard);
             var list = new List<Doomed>();
-            foreach (string n in new[] { "archivo.bin", "carpeta", "en uso", "cambia.bin", "con union" }) list.Add(trash.Check(Find(r.Root, n), new CancelFlag()));
+            foreach (string n in new[] { "archivo.bin", "carpeta", "en uso", "cambia.bin", "con union" }) list.Add(trash.Check(FindNode(r.Root, n), new CancelFlag()));
             foreach (Doomed d in list) Ok(d.Problem == null, "revisado " + d.Path + ": " + d.Problem);
             Eq(2 * MB, list[1].Size, "la revision mide la carpeta");
             Trash.CheckRoom(list, Bin.Of);
@@ -333,7 +333,7 @@ namespace Bulto
 
             // Sin lugar en la Papelera no se borra nada
             r = Scan(t);
-            var big = trash.Check(Find(r.Root, "queda.bin"), new CancelFlag());
+            var big = trash.Check(FindNode(r.Root, "queda.bin"), new CancelFlag());
             trash.Send(new List<Doomed> { big }, delegate { return new Bin { Capacity = 1000 }; });
             Ok(!big.Done && File.Exists(t + @"\queda.bin"), "muy grande para la Papelera: no borra");
 
@@ -341,7 +341,7 @@ namespace Bulto
             guard.ProtectTree(t + @"\afuera", "prueba", false);
             foreach (string n in new[] { @"afuera", @"afuera\importante.bin" })
             {
-                var no = new Doomed { Node = Find(r.Root, n), Path = t + "\\" + n };
+                var no = new Doomed { Node = FindNode(r.Root, n), Path = t + "\\" + n };
                 trash.Send(new List<Doomed> { no }, Bin.Of);
                 Ok(!no.Done && no.Problem == "prueba", "protegido no se borra: " + n);
             }

@@ -48,6 +48,10 @@ namespace Bulto
                 Run("lugar en la Papelera", Room);
                 Run("Papelera", delegate { Recycling(dir); });
                 Run("ventana", delegate { Window(dir); });
+                Run("listas", delegate { Lists(dir); });
+                Run("repetidos", delegate { Repeated(dir); });
+                Run("vista previa", delegate { Previews(dir); });
+                Run("vaciar (simulado)", delegate { Emptying(dir); });
                 Run("capturas", delegate { Shots(dir, Path.Combine(here, "capturas")); });
             }
             finally { Wipe(dir); }

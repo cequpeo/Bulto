@@ -49,9 +49,10 @@ namespace Bulto
         static void Hit(Ui ui, string button) { ui.Get<Button>(button).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
         static Point Middle(Tile t) { return new Point(t.Rect.X + t.Rect.Width / 2, t.Rect.Y + t.Rect.Height / 2); }
         static Tile TileOf(Ui ui, string name) { return ui.View.Map.Tiles.Find(delegate(Tile t) { return t.Node != null && t.Node.Name == name; }); }
-        static Ui NewUi(string dir)
+        static Ui NewUi(string dir) { return NewUi(dir, Guard.ForThisPc()); }
+        static Ui NewUi(string dir, Guard g)
         {
-            var ui = new Ui(new Store(Path.Combine(dir, "ui.txt")), Guard.ForThisPc());
+            var ui = new Ui(new Store(Path.Combine(dir, "ui.txt")), g);
             ui.View.Animate = false;
             return ui;
         }
@@ -88,8 +89,8 @@ namespace Bulto
             Hit(ui, "RestBtn");
             Ok(ui.Level.IsGroup && ui.Level.Items.Count == 30, "entra a lo chico");
             ui.Back();
-            ui.Enter((DirNode)Find(ui.Result.Root, "fotos"));
-            ui.Enter((DirNode)Find(ui.Result.Root, @"fotos\viaje"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "fotos"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, @"fotos\viaje"));
             Lay(ui, 1180, 760);
             ((Button)ui.Get<StackPanel>("Crumbs").Children[0]).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
             Ok(ui.Level.Up == null && ui.View.Map.Tiles.Count == 4, "el camino de arriba vuelve de un salto");
@@ -99,27 +100,27 @@ namespace Bulto
             ui.View.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseUpEvent });
             Ok(corner.Node.IsDir && ui.Level.Dir == corner.Node, "soltar el boton izquierdo entra a la carpeta");
             ui.Back();
-            ui.OpenMenu(Find(ui.Result.Root, "suelto.zip"));
-            Eq(4, ui.Get<StackPanel>("MenuList").Children.Count, "menu de un archivo: nombre, tamano, abrir ubicacion y marcar");
+            ui.OpenMenu(FindNode(ui.Result.Root, "suelto.zip"));
+            Eq(5, ui.Get<StackPanel>("MenuList").Children.Count, "menu de un archivo: nombre, tamano, abrir, abrir ubicacion y marcar");
 
             // Tarjeta del mouse
             ui.View.PointTo(Middle(TileOf(ui, "videos")));
             Ok(Visible(ui, "Tip") && ui.Get<TextBlock>("TipPath").Text == t + @"\videos" && ui.Get<TextBlock>("TipSize").Text.StartsWith("8 MB"), "tarjeta con nombre, tamano y ruta");
 
             // Marcar con el circulito, y marcar la carpeta incluye lo de adentro
-            ui.Enter((DirNode)Find(ui.Result.Root, "videos"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "videos"));
             Rect spot = MapView.MarkSpot(TileOf(ui, "a.mp4"));
             ui.View.Press(new Point(spot.X + 17, spot.Y + 17));
             Ok(ui.Marked.Count == 1 && Visible(ui, "MarkBar"), "marcar desde el cuadrado");
             ui.Back();
-            ui.ToggleMark(Find(ui.Result.Root, "videos"));
+            ui.ToggleMark(FindNode(ui.Result.Root, "videos"));
             Ok(ui.Marked.Count == 1 && ui.Marked[0].Name == "videos", "marcar la carpeta reemplaza lo de adentro");
-            ui.ToggleMark(Find(ui.Result.Root, @"videos\a.mp4"));
+            ui.ToggleMark(FindNode(ui.Result.Root, @"videos\a.mp4"));
             Eq(0, ui.Marked.Count, "desmarcar desde adentro");
 
             // Cancelar la confirmacion no borra
-            ui.ToggleMark(Find(ui.Result.Root, "videos"));
-            ui.ToggleMark(Find(ui.Result.Root, "suelto.zip"));
+            ui.ToggleMark(FindNode(ui.Result.Root, "videos"));
+            ui.ToggleMark(FindNode(ui.Result.Root, "suelto.zip"));
             Hit(ui, "TrashBtn");
             Pump(delegate { return !ui.Busy; });
             Ok(ui.Get<TextBlock>("DialogText").Text.StartsWith("Son 10 MB"), "la confirmacion dice cuanto: " + ui.Get<TextBlock>("DialogText").Text);
@@ -127,7 +128,7 @@ namespace Bulto
             Ok(!Visible(ui, "Dialog") && Directory.Exists(t + @"\videos") && ui.Marked.Count == 2, "cancelar no borra nada");
 
             // Confirmar manda a la Papelera y actualiza el mapa
-            ui.Enter((DirNode)Find(ui.Result.Root, "videos"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "videos"));
             Hit(ui, "TrashBtn");
             Pump(delegate { return !ui.Busy; });
             Hit(ui, "DialogOk");
@@ -169,11 +170,11 @@ namespace Bulto
                 {
                     double size = gb * part[i] / sum;
                     if (i < subs.Length) kids.Add(Fill(subs[i], size, ext, 9));
-                    else kids.Add(new Node { Name = "archivo " + (i + 1) + "." + ext, Size = (long)(size * G), Length = (long)(size * G) });
+                    else kids.Add(new Node { Name = "archivo " + (i + 1) + "." + ext, Written = Node.Minutes(DateTime.UtcNow.AddDays(-rnd.Next(900))), Size = (long)(size * G), Length = (long)(size * G) });
                 }
                 return Dir(null, name, kids.ToArray());
             }
-            public Node File(string name, double gb) { return new Node { Name = name, Size = (long)(gb * G), Length = (long)(gb * G) }; }
+            public Node File(string name, double gb) { return new Node { Name = name, Written = Node.Minutes(DateTime.UtcNow.AddDays(-rnd.Next(900))), Size = (long)(gb * G), Length = (long)(gb * G) }; }
             public void Finish(DirNode d)
             {
                 d.Zone = d.Parent == null ? Kind.None : Kinds.ZoneOf(d.Parent, d.Name);
@@ -223,16 +224,16 @@ namespace Bulto
             Lay(ui, 1180, 760);
             ui.View.PointTo(Middle(TileOf(ui, "Users")));
             Shot(ui, shots + @"\4-mouse.png", 1180, 760, 1);
-            ui.Enter((DirNode)Find(ui.Result.Root, "Users"));
-            ui.Enter((DirNode)Find(ui.Result.Root, @"Users\Yo"));
-            ui.ToggleMark(Find(ui.Result.Root, @"Users\Yo\Descargas"));
-            Node video = ((DirNode)Find(ui.Result.Root, @"Users\Yo\Videos")).Children[1];
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "Users"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, @"Users\Yo"));
+            ui.ToggleMark(FindNode(ui.Result.Root, @"Users\Yo\Descargas"));
+            Node video = ((DirNode)FindNode(ui.Result.Root, @"Users\Yo\Videos")).Children[1];
             ui.ToggleMark(video);
             Shot(ui, shots + @"\5-marcado.png", 1180, 760, 1);
             var list = new List<Doomed> {
-                new Doomed { Node = Find(ui.Result.Root, @"Users\Yo\Descargas"), Path = @"D:\Users\Yo\Descargas", Size = (long)(31 * Maker.G) },
+                new Doomed { Node = FindNode(ui.Result.Root, @"Users\Yo\Descargas"), Path = @"D:\Users\Yo\Descargas", Size = (long)(31 * Maker.G) },
                 new Doomed { Node = video, Path = video.FullPath, Size = video.Size, Caution = "Está en OneDrive: también se borra de la nube." },
-                new Doomed { Node = Find(ui.Result.Root, "copia vieja.iso"), Path = @"D:\copia vieja.iso", Size = (long)(6.4 * Maker.G), Problem = "Es muy grande para la Papelera (entran 4 GB)." } };
+                new Doomed { Node = FindNode(ui.Result.Root, "copia vieja.iso"), Path = @"D:\copia vieja.iso", Size = (long)(6.4 * Maker.G), Problem = "Es muy grande para la Papelera (entran 4 GB)." } };
             ui.Confirm(list);
             Shot(ui, shots + @"\6-confirmar.png", 1180, 760, 1);
             ui.Explain();
@@ -242,10 +243,27 @@ namespace Bulto
 
             ui = NewUi(dir);
             ui.ShowResult(Example());
-            ui.Enter((DirNode)Find(ui.Result.Root, "Users"));
-            ui.Enter((DirNode)Find(ui.Result.Root, @"Users\Yo"));
-            ui.Enter((DirNode)Find(ui.Result.Root, @"Users\Yo\Imágenes"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "Users"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, @"Users\Yo"));
+            ui.Enter((DirNode)FindNode(ui.Result.Root, @"Users\Yo\Imágenes"));
             Shot(ui, shots + @"\8-archivos.png", 1180, 760, 1);
+            ui.ShowMode(Mode.Heavy);
+            Shot(ui, shots + @"\9-pesados.png", 1180, 760, 1);
+            var found = new List<Copies>();
+            foreach (string n in new[] { @"Users\Yo\Videos", @"Users\Yo\Descargas" })
+            {
+                var c = new Copies();
+                foreach (Node x in ((DirNode)FindNode(ui.Result.Root, n)).Children) if (!x.IsDir && c.Files.Count < 3) { x.Size = ((DirNode)x.Parent).Children[1].Size; c.Files.Add(x); c.Written[x] = 0; }
+                found.Add(c);
+            }
+            ui.ShowMode(Mode.Copies);
+            Shot(ui, shots + @"\10-repetidos-antes.png", 1180, 760, 1);
+            ui.ShowFound(found);
+            ui.MarkExtra();
+            Shot(ui, shots + @"\11-repetidos.png", 1180, 760, 1);
+            ui.TempDir = @"D:\Users\Yo\Descargas"; ui.DownloadsDir = @"D:\Program Files";
+            ui.ShowMode(Mode.Leftovers);
+            Shot(ui, shots + @"\12-restos.png", 820, 540, 1);
             Ok(new DirectoryInfo(shots).GetFiles("*.png").Length >= 10, "capturas hechas");
         }
 
