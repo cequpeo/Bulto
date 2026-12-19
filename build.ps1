@@ -10,8 +10,8 @@ $common = @('/nologo', '/optimize+', '/codepage:65001', '/platform:x64',
     "/r:$fw\WPF\UIAutomationTypes.dll",
     "/resource:$root\src\MainWindow.xaml,MainWindow.xaml", "/resource:$root\src\Mark.xaml,Mark.xaml",
     "/win32manifest:$root\src\app.manifest")
-$src = 'Scan', 'Kinds', 'Treemap', 'Guard', 'Trash', 'Store', 'MapView', 'Ui' | ForEach-Object { "$root\src\$_.cs" }
-$tests = 'Tests', 'EngineTests', 'UiTests' | ForEach-Object { "$root\tests\$_.cs" }
+$src = 'Scan', 'Kinds', 'Treemap', 'Guard', 'Trash', 'Store', 'Find', 'Preview', 'MapView', 'Ui', 'Lists' | ForEach-Object { "$root\src\$_.cs" }
+$tests = 'Tests', 'EngineTests', 'UiTests', 'ListTests' | ForEach-Object { "$root\tests\$_.cs" }
 
 & "$fw\csc.exe" @common /target:exe "/out:$out\Tests.exe" @src @tests
 if ($LASTEXITCODE) { throw 'No compilaron las pruebas' }

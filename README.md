@@ -11,14 +11,25 @@ App chica para Windows que muestra qué ocupa espacio en el disco. Cada carpeta 
 1. Descargá `Bulto.exe` y abrilo con doble clic. No hay que instalar nada.
 2. Elegí un disco o una carpeta.
 3. Clic en una carpeta para entrar. Para volver: la flecha, `Esc` o el botón de atrás del mouse.
-4. Clic derecho en cualquier cuadrado para abrir su ubicación o marcarlo para borrar.
+4. Clic derecho en cualquier cuadrado para abrir su ubicación o marcarlo para borrar. Las fotos, los videos y los documentos comunes también se pueden abrir desde ahí.
 5. Con algo marcado, **Revisar y borrar** te muestra qué es y cuánto pesa antes de mandarlo a la Papelera.
 
 Como el programa no está firmado, Windows puede mostrar un aviso la primera vez que lo abrís.
 
+## Ideas para liberar espacio
+
+Arriba hay tres listas. Nada se marca solo.
+
+- **Más pesados:** los archivos más grandes que se pueden borrar. Los de juegos y programas no aparecen, porque sacarles uno los rompe.
+- **Repetidos:** archivos de más de 1 MB con el contenido exactamente igual. Compara el contenido entero, no el nombre. Antes de borrar una copia comprueba que la otra siga ahí.
+- **Temporales y restos:** temporales que nadie tocó en una semana, informes de errores, descargas sin terminar e instaladores viejos.
+
+Al pasar el mouse por una foto, un video o un documento se ve una miniatura, si Windows puede hacerla.
+
 ## Sobre el borrado
 
 - Solo borra lo que marcás y confirmás, y siempre a la Papelera. El espacio se libera cuando la vaciás.
+- También podés vaciar la Papelera desde Bulto. Es lo único que borra para siempre: vacía todo lo que haya en la Papelera de la PC, y antes te pregunta.
 - Si algo no entra en la Papelera, o haría que Windows tire lo más viejo para hacer lugar, avisa y no lo borra.
 - No deja borrar las carpetas de Windows, las del sistema ni las de programas que Windows tiene como instalados. Esos se desinstalan.
 - Si una carpeta cambió desde el análisis, o no se pudo leer entera, tampoco la borra.
