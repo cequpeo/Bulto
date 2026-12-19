@@ -1,0 +1,7 @@
+<Viewbox xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Stretch="Uniform">
+  <Canvas Width="100" Height="100">
+    <Rectangle Canvas.Left="4" Canvas.Top="4" Width="56" Height="92" RadiusX="13" RadiusY="13" Fill="#FEB801"/>
+    <Rectangle Canvas.Left="67" Canvas.Top="4" Width="29" Height="53" RadiusX="10" RadiusY="10" Fill="#A78BFA"/>
+    <Rectangle Canvas.Left="67" Canvas.Top="64" Width="29" Height="32" RadiusX="10" RadiusY="10" Fill="#F26B50"/>
+  </Canvas>
+</Viewbox>
