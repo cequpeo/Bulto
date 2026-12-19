@@ -222,9 +222,9 @@ namespace Bulto
             using (var f = File.Create(t + @"\foto.png")) enc.Save(f);
             File.WriteAllText(t + @"\rota.jpg", "esto no es una foto");
 
-            BitmapSource s = Preview.Get(t + @"\foto.png");
+            BitmapSource s = Preview.Big(t + @"\foto.png");
             Ok(s != null && s.PixelWidth > s.PixelHeight && s.PixelWidth >= 200, "miniatura de una foto" + (s == null ? "" : " " + s.PixelWidth + "x" + s.PixelHeight));
-            Ok(Preview.Get(t + @"\rota.jpg") == null && Preview.Get(t + @"\no existe.jpg") == null, "foto rota o borrada: sin miniatura y sin error");
+            Ok(Preview.Big(t + @"\rota.jpg") == null && Preview.Big(t + @"\no existe.jpg") == null, "foto rota o borrada: sin miniatura y sin error");
 
             Ui ui = NewUi(dir);
             ui.Start(t);
@@ -235,6 +235,131 @@ namespace Bulto
             Ok(Visible(ui, "Tip"), "la tarjeta muestra la foto");
             ui.View.PointTo(new Point(-5, -5));
             Ok(!Visible(ui, "Tip"), "al salir se va la tarjeta");
+        }
+
+        // ---------- la lista al lado del mapa y las fotos ----------
+        static DockPanel SideRow(Ui ui, string name)
+        {
+            foreach (DockPanel r in ui.Get<StackPanel>("SideRows").Children) if (System.Windows.Automation.AutomationProperties.GetName(r.Children[1]) == name) return r;
+            return null;
+        }
+        static Border PhotoOf(DockPanel row) { foreach (UIElement e in ((DockPanel)((Button)row.Children[1]).Content).Children) if (e is Border) return (Border)e; return null; }
+        static bool HasPhoto(Ui ui, string name) { return PhotoOf(SideRow(ui, name)).Background is ImageBrush; }
+        static void Press(Button b) { b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); }
+
+        // Un paisaje inventado
+        static void Picture(string file, int seed, int w, int h)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            var rnd = new Random(seed);
+            Func<double, Color> tone = delegate(double light) { double a = seed * 1.7; return Color.FromRgb((byte)(light * (150 + 90 * Math.Sin(a))), (byte)(light * (140 + 70 * Math.Sin(a + 2))), (byte)(light * (160 + 90 * Math.Sin(a + 4)))); };
+            var v = new DrawingVisual();
+            using (DrawingContext dc = v.RenderOpen())
+            {
+                dc.DrawRectangle(new LinearGradientBrush(tone(1), Color.FromRgb(255, 226, 190), 90), null, new Rect(0, 0, w, h));
+                dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(255, 244, 214)), null, new Point(w * (0.25 + rnd.NextDouble() * 0.5), h * 0.42), h * 0.11, h * 0.11);
+                for (int i = 0; i < 3; i++)
+                {
+                    var g = new StreamGeometry();
+                    using (StreamGeometryContext c = g.Open())
+                    {
+                        c.BeginFigure(new Point(0, h), true, true);
+                        double top = h * (0.52 + i * 0.14), p = rnd.NextDouble() * 6;
+                        for (int x = 0; x <= w; x += 8) c.LineTo(new Point(x, top + Math.Sin(x * 3.2 / w * (1 + i * 0.5) + p) * h * 0.09), true, true);
+                        c.LineTo(new Point(w, h), true, true);
+                    }
+                    dc.DrawGeometry(new SolidColorBrush(tone(0.62 - i * 0.17)), null, g);
+                }
+            }
+            var bmp = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            bmp.Render(v);
+            var enc = new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(bmp));
+            using (var f = File.Create(file)) enc.Save(f);
+        }
+
+        static void Side(string dir)
+        {
+            string t = Path.Combine(dir, "lado");
+            for (int i = 0; i < 40; i++) Picture(t + @"\fotos\f" + i.ToString("00") + ".png", i, 320, 200);
+            for (int i = 0; i < 150; i++) Make(t + @"\muchos\" + i + ".txt", 5000);
+            Make(t + @"\video.zip", 3 * MB);
+            File.WriteAllText(t + @"\fotos\rota.jpg", new string('x', 900000));     // la mas pesada: queda primera
+
+            Ui ui = NewUi(dir, new Guard());
+            ui.Start(t);
+            Pump(delegate { return !ui.Busy; });
+            Lay(ui, 1180, 760);
+            Ok(ui.Get<StackPanel>("SideRows").Children.Count == 3 && ui.Get<TextBlock>("SideTitle").Text.StartsWith("3 cosas"), "al lado del mapa estan las mismas cosas");
+            Ok(ui.Get<DockPanel>("Side").ActualWidth > 240 && ui.View.ActualWidth > 2 * ui.Get<DockPanel>("Side").ActualWidth, "el mapa sigue siendo lo mas grande");
+            Press((Button)SideRow(ui, "video.zip").Children[0]);
+            Ok(ui.Marked.Count == 1 && (string)((Button)SideRow(ui, "video.zip").Children[0]).Tag == "si", "marcar desde la lista del costado");
+            ui.ToggleMark(ui.Marked[0]);
+            Ok(((Button)SideRow(ui, "video.zip").Children[0]).Tag == null, "y se desmarca");
+            ui.SideTip(FindNode(ui.Result.Root, "video.zip"), (Button)SideRow(ui, "video.zip").Children[1]);
+            Ok(Visible(ui, "Tip") && ui.Get<TextBlock>("TipPath").Text == t + @"\video.zip", "la tarjeta de la lista dice donde esta");
+
+            Press((Button)SideRow(ui, "fotos").Children[1]);
+            Eq("fotos", ui.Level.Title, "click en la lista entra a la carpeta");
+            Lay(ui, 1180, 760);
+            var side = ui.Get<StackPanel>("SideRows").Children;
+            string second = System.Windows.Automation.AutomationProperties.GetName(((DockPanel)side[1]).Children[1]);
+            string last = System.Windows.Automation.AutomationProperties.GetName(((DockPanel)side[side.Count - 1]).Children[1]);
+            string lower = System.Windows.Automation.AutomationProperties.GetName(((DockPanel)side[9]).Children[1]);
+            Pump(delegate { return HasPhoto(ui, second) && HasPhoto(ui, lower); });      // se cargan en orden: la rota, primera, ya se intento
+            Ok(!HasPhoto(ui, "rota.jpg") && PhotoOf(SideRow(ui, "rota.jpg")).Child is TextBlock, "una foto rota queda con el dibujo del tipo");
+            Ok(!HasPhoto(ui, last), "las que no se ven no se piden");
+            ui.Get<ScrollViewer>("SideScroll").ScrollToEnd();
+            Lay(ui, 1180, 760);
+            Pump(delegate { return HasPhoto(ui, last); });
+
+            ui.ShowMode(Mode.Heavy);
+            ui.ShowMode(Mode.Map);
+            Ok(ui.Get<StackPanel>("SideRows").Children.Count == 41, "al volver de otra lista sigue estando");
+            ui.Back();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ui.Enter((DirNode)FindNode(ui.Result.Root, "muchos"));
+            Console.WriteLine("  entrar a una carpeta con 150 cosas: " + watch.ElapsedMilliseconds + " ms");
+            Lay(ui, 1180, 760);
+            int first = ui.Get<StackPanel>("SideRows").Children.Count;
+            for (int i = 0; i < 6; i++) { ui.Get<ScrollViewer>("SideScroll").ScrollToEnd(); Lay(ui, 1180, 760); }
+            Ok(first < 150 && ui.Get<StackPanel>("SideRows").Children.Count == 150, "una carpeta con muchos se arma de a tandas: " + first);
+
+            BitmapSource logo = Preview.Logo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"));
+            var corner = new byte[4];
+            if (logo != null) new FormatConvertedBitmap(logo, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(0, 0, 1, 1), corner, 4, 0);
+            Ok(logo != null && corner[3] == 0, "un programa muestra su dibujo, con fondo transparente");
+        }
+
+        // Captura con fotos: paisajes dibujados aca y tamanos inventados
+        static void PhotoShots(string dir, string shots)
+        {
+            string t = Path.Combine(dir, "Vacaciones");
+            string[] names = { "Atardecer en la playa", "Cerro al amanecer", "El lago", "Camino al sur", "Ultima noche", "Valle", "Niebla", "Desde el avion", "La cabaña", "Bosque", "Rio", "Mirador" };
+            for (int i = 0; i < names.Length; i++) Picture(t + "\\" + names[i] + ".png", i + 3, 480, i % 4 == 1 ? 640 : 320);
+            for (int i = 0; i < 14; i++) Picture(t + @"\Celular\foto " + i + ".png", i + 40, 64, 48);
+            foreach (string n in new[] { "Video del viaje.mp4", "Canciones.flac", "Pasajes.pdf", "Todas las fotos.zip" }) Make(t + "\\" + n, 4096);
+            Ui ui = NewUi(dir, new Guard());
+            ui.Start(t);
+            Pump(delegate { return !ui.Busy; });
+            DirNode root = ui.Result.Root;
+            var rnd = new Random(5);
+            foreach (Node n in root.Children)
+            {
+                var d = n as DirNode;
+                if (d != null) { foreach (Node x in d.Children) x.Size = (long)((2 + rnd.NextDouble() * 9) * MB); d.Size = d.Files = 0; d.Length = 0; }
+                else n.Size = n.Name.EndsWith("mp4") ? 780L * MB : n.Name.EndsWith("zip") ? 310L * MB : (long)((14 + rnd.NextDouble() * 120) * MB);
+            }
+            root.Size = root.Files = 0;
+            new Maker().Finish(root);
+            ui.ShowResult(ui.Result);
+            Lay(ui, 1180, 760);
+            Pump(delegate { return HasPhoto(ui, "Cerro al amanecer.png") && HasPhoto(ui, "El lago.png"); });
+            Shot(ui, shots + @"\13-fotos.png", 1180, 760, 1);
+            ui.ShowMode(Mode.Heavy);
+            Lay(ui, 1180, 760);
+            Pump(delegate { return true; });        // las fotos ya se conocen: aparecen enseguida
+            Shot(ui, shots + @"\14-pesados-fotos.png", 1180, 760, 1);
         }
 
         // Nunca vacia la Papelera de verdad: adentro puede haber cosas del usuario.

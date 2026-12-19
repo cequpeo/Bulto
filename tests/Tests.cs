@@ -52,8 +52,9 @@ namespace Bulto
                 Run("repetidos", delegate { Repeated(dir); });
             Run("portatiles", delegate { Portable(dir); });
                 Run("vista previa", delegate { Previews(dir); });
-                Run("vaciar (simulado)", delegate { Emptying(dir); });
-                Run("capturas", delegate { Shots(dir, Path.Combine(here, "capturas")); });
+                Run("lista y fotos", delegate { Side(dir); });
+            Run("vaciar (simulado)", delegate { Emptying(dir); });
+                Run("capturas", delegate { Shots(dir, Path.Combine(here, "capturas")); PhotoShots(dir, Path.Combine(here, "capturas")); });
             }
             finally { Wipe(dir); }
             Console.WriteLine("{0} bien, {1} mal", passed, failed);
