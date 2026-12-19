@@ -4,15 +4,18 @@ App chica para Windows que muestra qué ocupa espacio en el disco. Cada carpeta 
 
 ![Mapa de un disco](captura.png)
 
-*La captura usa datos inventados.*
+![Una carpeta con fotos](captura-fotos.png)
+
+*Las capturas usan datos inventados.*
 
 ## Cómo se usa
 
 1. Descargá `Bulto.exe` y abrilo con doble clic. No hay que instalar nada.
 2. Elegí un disco o una carpeta.
 3. Clic en una carpeta para entrar. Para volver: la flecha, `Esc` o el botón de atrás del mouse.
-4. Clic derecho en cualquier cuadrado para abrir su ubicación o marcarlo para borrar. Las fotos, los videos y los documentos comunes también se pueden abrir desde ahí.
-5. Con algo marcado, **Revisar y borrar** te muestra qué es y cuánto pesa antes de mandarlo a la Papelera.
+4. Al costado está la lista de lo que hay en esa carpeta, de mayor a menor, con la foto de cada archivo si la tiene. Podés entrar y marcar desde ahí también.
+5. Clic derecho en cualquier cuadrado para abrir su ubicación o marcarlo para borrar. Las fotos, los videos y los documentos comunes también se pueden abrir desde ahí.
+6. Con algo marcado, **Revisar y borrar** te muestra qué es y cuánto pesa antes de mandarlo a la Papelera.
 
 Como el programa no está firmado, Windows puede mostrar un aviso la primera vez que lo abrís.
 
@@ -24,7 +27,7 @@ Arriba hay tres listas. Nada se marca solo.
 - **Repetidos:** archivos de más de 1 MB con el contenido exactamente igual. Compara el contenido entero, no el nombre. Tampoco mira los juegos y programas que reconoce. Antes de borrar una copia comprueba que la otra siga ahí.
 - **Temporales y restos:** temporales que nadie tocó en una semana, informes de errores, descargas sin terminar e instaladores viejos.
 
-Al pasar el mouse por una foto, un video o un documento se ve una miniatura, si Windows puede hacerla.
+Las fotos, los videos y los PDF se ven en miniatura si Windows puede hacerla, y los programas con su ícono. Al pasar el mouse se ven más grandes.
 
 ## Sobre el borrado
 
