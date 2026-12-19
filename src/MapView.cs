@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Windows;
@@ -153,6 +153,15 @@ namespace Bulto
                 Cursor = t == null ? null : Cursors.Hand;
             }
             if (Hovered != null) Hovered(t, p);
+        }
+        // Marca en el mapa lo que se senala en la lista
+        public void Highlight(Node n)
+        {
+            Tile t = n == null ? null : Map.Tiles.Find(delegate(Tile x) { return x.IsRest ? x.Rest.Contains(n) : x.Node == n; });
+            if (t == hover) return;
+            hover = t;
+            hoverMark = false;
+            over.InvalidateVisual();
         }
         public void PointTo(Point p) { Tile t = At(p); SetHover(t, OnSpot(t, p), p); }
         public void Press(Point p)

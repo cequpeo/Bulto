@@ -1,4 +1,5 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
@@ -7,6 +8,55 @@ using System.Windows.Media.Imaging;
 
 namespace Bulto
 {
+    public class PhotoJob
+    {
+        public string Path;
+        public bool Logo;
+        public Action<BitmapSource> Then;       // se llama desde otro hilo; null si no tiene foto
+    }
+
+    // Las fotos chicas de las listas. Se piden solo las que estan a la vista: al moverse, el pedido nuevo reemplaza al anterior.
+    public class Photos
+    {
+        const int Keep = 400;
+        readonly object gate = new object();
+        readonly Dictionary<string, BitmapSource> known = new Dictionary<string, BitmapSource>(StringComparer.OrdinalIgnoreCase);
+        List<PhotoJob> jobs = new List<PhotoJob>();
+        bool working;
+
+        public bool Known(string path, out BitmapSource image) { lock (gate) return known.TryGetValue(path, out image); }
+        public void Clear() { lock (gate) { known.Clear(); jobs = new List<PhotoJob>(); } }
+        public void Want(List<PhotoJob> list)
+        {
+            lock (gate)
+            {
+                jobs = list;
+                if (working || list.Count == 0) return;
+                working = true;
+            }
+            var t = new Thread(Work) { IsBackground = true, Priority = ThreadPriority.BelowNormal };
+            t.SetApartmentState(ApartmentState.STA);
+            t.Start();
+        }
+        void Work()
+        {
+            while (true)
+            {
+                PhotoJob j;
+                lock (gate)
+                {
+                    if (jobs.Count == 0) { working = false; return; }
+                    j = jobs[0];
+                    jobs.RemoveAt(0);
+                }
+                BitmapSource image = null;
+                try { image = j.Logo ? Preview.Logo(j.Path) : Preview.Photo(j.Path); } catch (Exception) { }       // archivo roto: queda el dibujo del tipo
+                lock (gate) { if (known.Count >= Keep) known.Clear(); known[j.Path] = image; }
+                j.Then(image);
+            }
+        }
+    }
+
     // La misma miniatura que muestra el Explorador. De a una por vez, en un hilo aparte:
     // si llegan varios pedidos mientras trabaja, solo sirve el ultimo.
     public class Preview
@@ -46,12 +96,18 @@ namespace Bulto
                     if (path == null) { working = false; return; }
                 }
                 BitmapSource image = null;
-                try { image = Get(path); } catch (Exception) { }        // sin miniatura o archivo roto: no se muestra nada
+                try { image = Big(path); } catch (Exception) { }        // sin miniatura o archivo roto: no se muestra nada
                 done(path, image);
             }
         }
 
-        public static BitmapSource Get(string path)
+        // Solo la miniatura: si no hay una de verdad, nada de iconos genericos
+        public static BitmapSource Photo(string path) { return Get(path, 128, 0x8); }
+        public static BitmapSource Big(string path) { return Get(path, Side, 0x1 | 0x8); }
+        // El dibujito propio de un programa
+        public static BitmapSource Logo(string path) { return Get(path, 64, 0x4); }
+
+        public static BitmapSource Get(string path, int side, int flags)
         {
             object item;
             Guid id = typeof(IImageFactory).GUID;
@@ -59,8 +115,8 @@ namespace Bulto
             IntPtr bmp = IntPtr.Zero;
             try
             {
-                // BIGGERSIZEOK | THUMBNAILONLY: si no hay miniatura de verdad, nada de iconos genericos
-                if (((IImageFactory)item).GetImage(new Extent { X = Side, Y = Side }, 0x1 | 0x8, out bmp) < 0) return null;
+                // 0x1 BIGGERSIZEOK, 0x4 ICONONLY, 0x8 THUMBNAILONLY
+                if (((IImageFactory)item).GetImage(new Extent { X = side, Y = side }, flags, out bmp) < 0) return null;
                 BitmapSource s = Imaging.CreateBitmapSourceFromHBitmap(bmp, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
                 s.Freeze();
                 return s;

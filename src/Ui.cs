@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -302,6 +302,7 @@ namespace Bulto
         public void ShowResult(ScanResult r)
         {
             ForgetLists();
+            photos.Clear();
             Result = r;
             marked.Clear();
             ShowMode0();
@@ -400,6 +401,7 @@ namespace Bulto
                 ? "Encontró " + Fmt.Size(Result.Root.Size) + " de " + Fmt.Size(Result.Used) + " usados"
                 : Result.Denied.Count > 0 ? "No se pudo leer todo" : "Cómo se contó";
             RefreshRest();
+            FillSide();
         }
 
         Button Crumb(string text, Level to, bool last)
@@ -444,24 +446,33 @@ namespace Bulto
                 }
                 else
                 {
-                    Node n = t.Node;
-                    var d = n as DirNode;
-                    Txt("TipName").Text = Kinds.Label(n);
-                    Txt("TipSize").Text = Fmt.Size(n.Size) + " · " + part + (d == null ? " · " + Kinds.Names[(int)n.Kind] : " · " + Fmt.Count(d.Files, "archivo", "archivos"));
-                    Txt("TipPath").Text = n.FullPath;
-                    if (d != null && (d.Has(Mark.Denied) || d.DeniedInside > 0)) note = d.Has(Mark.Denied) ? "No se pudo leer entera: puede pesar más." : "Adentro hay carpetas que no se pudieron leer: puede pesar más.";
-                    else if (n.Has(Mark.Cloud) || (d != null && d.CloudBytes > 0)) note = "Parte está solo en la nube y acá no ocupa.";
-                    hint = d != null ? "Click para entrar · click derecho para más" : "Click para ver opciones";
+                    TipAbout(t.Node, part, out note, out hint);
                 }
-                Txt("TipNote").Text = note ?? "";
-                Show(Txt("TipNote"), note != null);
-                Txt("TipHint").Text = hint;
-                Show(Txt("TipPath"), true);
-                AskPreview(t.Node);
+                EndTip(t.Node, note, hint);
                 Show(tip, true);
             }
+            tipLeft = false;
             tipAt = View.TranslatePoint(p, Get<Canvas>("TipLayer"));
             PlaceTip();
+        }
+        void TipAbout(Node n, string part, out string note, out string hint)
+        {
+            var d = n as DirNode;
+            note = null;
+            Txt("TipName").Text = Kinds.Label(n);
+            Txt("TipSize").Text = Fmt.Size(n.Size) + (part == "" ? "" : " · " + part) + (d == null ? " · " + Kinds.Names[(int)n.Kind] : " · " + Fmt.Count(d.Files, "archivo", "archivos"));
+            Txt("TipPath").Text = n.FullPath;
+            if (d != null && (d.Has(Mark.Denied) || d.DeniedInside > 0)) note = d.Has(Mark.Denied) ? "No se pudo leer entera: puede pesar más." : "Adentro hay carpetas que no se pudieron leer: puede pesar más.";
+            else if (n.Has(Mark.Cloud) || (d != null && d.CloudBytes > 0)) note = "Parte está solo en la nube y acá no ocupa.";
+            hint = d != null ? "Click para entrar · click derecho para más" : "Click para ver opciones";
+        }
+        void EndTip(Node n, string note, string hint)
+        {
+            Txt("TipNote").Text = note ?? "";
+            Show(Txt("TipNote"), note != null);
+            Txt("TipHint").Text = hint;
+            Show(Txt("TipPath"), true);
+            AskPreview(n);
         }
 
         // ---------- menu ----------
@@ -572,6 +583,7 @@ namespace Bulto
             onOk = okDo;
             onCancel = cancelDo;
             Get<StackPanel>("DialogList").Children.Clear();
+            dialogSpots.Clear();
             HideTip();
             Show(Get<Grid>("Dialog"), true);
             if (cancel != null) Btn("DialogCancel").Focus(); else if (ok != null) Btn("DialogOk").Focus();
@@ -685,8 +697,9 @@ namespace Bulto
             var size = new TextBlock { Text = Fmt.Size(d.Size), FontWeight = FontWeights.SemiBold, Margin = new Thickness(14, 0, 0, 0) };
             DockPanel.SetDock(size, Dock.Right);
             row.Children.Add(size);
-            var dot = new Rectangle { Width = 11, Height = 11, RadiusX = 3, RadiusY = 3, Fill = MakeBrush(Kinds.Colors[(int)d.Node.Kind]), Margin = new Thickness(0, 4, 12, 0), VerticalAlignment = VerticalAlignment.Top };
-            row.Children.Add(dot);
+            Border photo = PhotoBox(d.Node, 40, "DialogScroll", dialogSpots);
+            photo.VerticalAlignment = VerticalAlignment.Top;
+            row.Children.Add(photo);
             var text = new StackPanel();
             text.Children.Add(new TextBlock { Text = Kinds.Label(d.Node) + (d.Node.IsDir ? "  (carpeta con todo lo de adentro)" : ""), FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
             text.Children.Add(new TextBlock { Text = d.Path, Style = Res("Sub"), FontSize = 12, TextWrapping = TextWrapping.Wrap });

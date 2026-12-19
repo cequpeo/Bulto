@@ -25,6 +25,7 @@ namespace Bulto
         const int ShownGroups = 60;
         Action listAction;
         Node tipNode;
+        bool tipLeft;               // la tarjeta va a la izquierda de la lista, para no taparla
         Point tipAt;
         public Func<string[], bool> EmptyBin = Bin.Empty;
         public string TempDir = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Temp");
@@ -44,7 +45,14 @@ namespace Bulto
             }
             Btn("ListBtn").Click += delegate { if (listAction != null) listAction(); };
             Btn("BinBtn").Click += delegate { AskEmptyBin(); };
-            Get<ScrollViewer>("ListScroll").ScrollChanged += delegate { HideTip(); };
+            Get<ScrollViewer>("ListScroll").ScrollChanged += delegate { HideTip(); AskPhotos(); };
+            Get<ScrollViewer>("DialogScroll").ScrollChanged += delegate { AskPhotos(); };
+            Get<ScrollViewer>("SideScroll").ScrollChanged += delegate(object o, ScrollChangedEventArgs e)
+            {
+                HideTip();
+                if (e.ViewportHeight > 0 && e.VerticalOffset + e.ViewportHeight > e.ExtentHeight - 300) MoreSide();
+                AskPhotos();
+            };
         }
 
         void ForgetLists()
@@ -53,7 +61,10 @@ namespace Bulto
             finder = null;
             copies = null;
             checks.Clear();
+            spots.Clear();
             Get<StackPanel>("ListRows").Children.Clear();
+            Get<StackPanel>("SideRows").Children.Clear();
+            sideOf = null;
         }
 
         public void ShowMode(Mode m)
@@ -66,6 +77,7 @@ namespace Bulto
             Show(Get<WrapPanel>("Legend"), map);
             HideTip();
             checks.Clear();
+            spots.Clear();
             Get<StackPanel>("ListRows").Children.Clear();
             Get<ScrollViewer>("ListScroll").ScrollToTop();
             if (map) { RefreshLevel(); View.Redraw(); return; }
@@ -246,38 +258,144 @@ namespace Bulto
             Get<StackPanel>("ListRows").Children.Add(d);
         }
 
-        void AddRow(Node n)
+        void AddRow(Node n) { Get<StackPanel>("ListRows").Children.Add(MakeRow(n, false)); }
+
+        // Al lado del mapa: todo lo que hay en la carpeta, de mayor a menor. Se arma de a tandas a medida que se baja.
+        const int Batch = 60;
+        DirNode sideOf;
+        bool sideGroup;
+        int sideCount;
+        void FillSide()
+        {
+            if (Mode != Mode.Map) return;
+            bool same = sideOf == Level.Dir && sideGroup == Level.IsGroup;       // despues de borrar, sigue donde estaba
+            int want = same ? Math.Max(Batch, sideCount) : Batch;
+            sideOf = Level.Dir;
+            sideGroup = Level.IsGroup;
+            sideCount = 0;
+            checks.Clear();
+            spots.Clear();
+            Get<StackPanel>("SideRows").Children.Clear();
+            if (!same) Get<ScrollViewer>("SideScroll").ScrollToTop();
+            Txt("SideTitle").Text = Level.Items.Count == 0 ? "Vacía" : Level.Items.Count == 1 ? "1 cosa" : Fmt.Num(Level.Items.Count) + " cosas, de mayor a menor";
+            while (sideCount < want && sideCount < Level.Items.Count) MoreSide();
+            AskPhotosSoon();
+        }
+        void MoreSide()
+        {
+            if (Level == null || Mode != Mode.Map) return;
+            for (int end = Math.Min(Level.Items.Count, sideCount + Batch); sideCount < end; sideCount++)
+                Get<StackPanel>("SideRows").Children.Add(MakeRow(Level.Items[sideCount], true));
+        }
+
+        // ---------- fotos ----------
+        class Spot { public Node Node; public Border Box; public string Scroll; }
+        readonly Photos photos = new Photos();
+        readonly List<Spot> spots = new List<Spot>(), dialogSpots = new List<Spot>();      // las que todavia no tienen su foto
+
+        // Un cuadradito con el dibujo del tipo. Si el archivo tiene foto, la reemplaza cuando llega.
+        Border PhotoBox(Node n, double side, string scroll, List<Spot> list)
+        {
+            var c = (Color)ColorConverter.ConvertFromString(Kinds.Colors[(int)n.Kind]);
+            var back = new SolidColorBrush(Color.FromArgb(52, c.R, c.G, c.B));
+            back.Freeze();
+            var box = new Border { Width = side, Height = side, CornerRadius = new CornerRadius(8), Background = back, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+            box.Child = new TextBlock { Text = n.IsDir ? "\uE8B7" : Kinds.Icons[(int)n.Kind], FontFamily = (FontFamily)Win.FindResource("Icons"), FontSize = side * 0.44, Foreground = MakeBrush(Kinds.Colors[(int)n.Kind]), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            if (!Kinds.HasPreview(n) && !Kinds.HasLogo(n)) return box;
+            BitmapSource image;
+            var s = new Spot { Node = n, Box = box, Scroll = scroll };
+            if (photos.Known(n.FullPath, out image)) PutPhoto(s, image); else list.Add(s);
+            return box;
+        }
+        static void PutPhoto(Spot s, BitmapSource image)
+        {
+            if (image == null) return;
+            if (Kinds.HasLogo(s.Node)) { s.Box.Child = new Image { Source = image, Margin = new Thickness(6) }; return; }
+            var b = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+            b.Freeze();
+            s.Box.Child = null;
+            s.Box.Background = b;
+        }
+
+        void AskPhotosSoon() { Win.Dispatcher.BeginInvoke(new Action(AskPhotos), System.Windows.Threading.DispatcherPriority.Loaded); }
+        void AskPhotos()
+        {
+            var want = new List<PhotoJob>();
+            foreach (List<Spot> list in new[] { dialogSpots, spots })
+                foreach (Spot s in list)
+                {
+                    var scroll = Get<ScrollViewer>(s.Scroll);
+                    if (scroll.ActualHeight < 1 || !s.Box.IsDescendantOf(scroll)) continue;
+                    double y = s.Box.TranslatePoint(new Point(), scroll).Y;
+                    if (y < -60 || y > scroll.ActualHeight + 120) continue;
+                    Spot one = s;
+                    List<Spot> from = list;
+                    want.Add(new PhotoJob { Path = s.Node.FullPath, Logo = Kinds.HasLogo(s.Node), Then = delegate(BitmapSource image)
+                    {
+                        Win.Dispatcher.BeginInvoke(new Action(delegate { if (from.Remove(one)) PutPhoto(one, image); }));
+                    } });
+                }
+            photos.Want(want);
+        }
+
+        DockPanel MakeRow(Node n, bool side)
         {
             var check = new Button { Style = Res("Check") };
             AutomationProperties.SetName(check, "Marcar " + n.Name);
             check.Click += delegate { ToggleMark(n); };
             DockPanel.SetDock(check, Dock.Left);
-
+            if (side) { check.Width = 36; if (MarkedBy(n) == null && WhyNot(n) != null) check.Visibility = Visibility.Hidden; }
+            Border photo = PhotoBox(n, 42, side ? "SideScroll" : "ListScroll", spots);
+            var line = new DockPanel();
+            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            text.Children.Add(new TextBlock { Text = side ? Kinds.Label(n) : n.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            if (side)
+            {
+                var d = n as DirNode;
+                if (d != null)
+                {
+                    var go = new TextBlock { Text = "\uE76C", FontFamily = (FontFamily)Win.FindResource("Icons"), FontSize = 10, Foreground = Paint("Muted"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+                    DockPanel.SetDock(go, Dock.Right);
+                    line.Children.Add(go);
+                }
+                string more = d != null ? Fmt.Count(d.Files, "archivo", "archivos") : Fmt.Ago(n.Written, DateTime.UtcNow);
+                var about = new TextBlock { FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis };
+                about.Inlines.Add(new System.Windows.Documents.Run(Fmt.Size(n.Size)));
+                about.Inlines.Add(new System.Windows.Documents.Run(more == "" ? "" : "  ·  " + more) { Foreground = Paint("Muted") });
+                text.Children.Add(about);
+            }
+            else
+            {
             var right = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) };
             right.Children.Add(new TextBlock { Text = Fmt.Size(n.Size), FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right });
             right.Children.Add(new TextBlock { Text = Fmt.Ago(n.IsDir ? Find.Newest(n) : n.Written, DateTime.UtcNow), Style = Res("Sub"), FontSize = 12, HorizontalAlignment = HorizontalAlignment.Right, ToolTip = "Última vez que se modificó" });
             DockPanel.SetDock(right, Dock.Right);
-            var dot = new Rectangle { Width = 11, Height = 11, RadiusX = 3, RadiusY = 3, Fill = MakeBrush(Kinds.Colors[(int)n.Kind]), Margin = new Thickness(0, 0, 13, 0), VerticalAlignment = VerticalAlignment.Center };
-            var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            text.Children.Add(new TextBlock { Text = n.Name, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            text.Children.Add(new TextBlock { Text = n.Parent.FullPath, Style = Res("Sub"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
-            var line = new DockPanel();
-            line.Children.Add(right);
-            line.Children.Add(dot);
+                line.Children.Add(right);
+                text.Children.Add(new TextBlock { Text = n.Parent.FullPath, Style = Res("Sub"), FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+            }
+            line.Children.Add(photo);
             line.Children.Add(text);
-            var open = new Button { Style = Res("Plain"), Height = 50, Padding = new Thickness(12, 0, 14, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = line };
+            var open = new Button { Style = Res("Plain"), Height = 56, Padding = side ? new Thickness(7, 0, 10, 0) : new Thickness(8, 0, 14, 0), HorizontalContentAlignment = HorizontalAlignment.Stretch, Content = line };
             AutomationProperties.SetName(open, n.Name);
-            open.Click += delegate { OpenMenu(n); };
+            open.Click += delegate { if (side && n.IsDir) Enter((DirNode)n); else OpenMenu(n); };
             open.MouseRightButtonUp += delegate(object o, MouseButtonEventArgs e) { OpenMenu(n); e.Handled = true; };
-            open.MouseMove += delegate(object o, MouseEventArgs e) { RowTip(n, e.GetPosition(Get<Canvas>("TipLayer"))); };
-            open.MouseLeave += delegate { HideTip(); };
+            if (side)
+            {
+                open.MouseEnter += delegate { View.Highlight(n); SideTip(n, open); };
+                open.MouseLeave += delegate { View.Highlight(null); HideTip(); };
+            }
+            else
+            {
+                open.MouseMove += delegate(object o, MouseEventArgs e) { RowTip(n, e.GetPosition(Get<Canvas>("TipLayer"))); };
+                open.MouseLeave += delegate { HideTip(); };
+            }
 
-            var row = new DockPanel { Margin = new Thickness(0, 0, 10, 0) };
+            var row = new DockPanel { Margin = new Thickness(0, 0, side ? 6 : 10, 0) };
             row.Children.Add(check);
             row.Children.Add(open);
             checks[n] = check;
             PaintCheck(n, check);
-            Get<StackPanel>("ListRows").Children.Add(row);
+            return row;
         }
         void PaintCheck(Node n, Button b)
         {
@@ -290,8 +408,24 @@ namespace Bulto
         // ---------- vista previa ----------
         void HideTip() { Show(Get<Border>("Tip"), false); tipNode = null; preview.Forget(); }
 
+        // La tarjeta completa, pegada a la izquierda de la lista
+        public void SideTip(Node n, FrameworkElement row)
+        {
+            if (Get<System.Windows.Controls.Primitives.Popup>("Menu").IsOpen) return;
+            string note, hint;
+            TipAbout(n, Level.Dir.Size > 0 ? Fmt.Percent((double)n.Size / Level.Dir.Size) + " de esta carpeta" : "", out note, out hint);
+            EndTip(n, note, hint);
+            tipLeft = true;
+            var layer = Get<Canvas>("TipLayer");
+            tipAt = new Point(Get<DockPanel>("Side").TranslatePoint(new Point(), layer).X + 4, row.TranslatePoint(new Point(), layer).Y - 20);
+            Get<Border>("Tip").Tag = null;
+            Show(Get<Border>("Tip"), true);
+            PlaceTip();
+        }
+
         public void RowTip(Node n, Point at)
         {
+            tipLeft = false;
             if (Get<System.Windows.Controls.Primitives.Popup>("Menu").IsOpen || !Kinds.HasPreview(n)) { HideTip(); return; }
             if (tipNode != n)
             {
@@ -338,7 +472,7 @@ namespace Bulto
             tip.Measure(new Size(400, double.PositiveInfinity));
             double w = tip.DesiredSize.Width, h = tip.DesiredSize.Height;
             double x = tipAt.X + 18, y = tipAt.Y + 20;
-            if (x + w > layer.ActualWidth - 8) x = tipAt.X - w - 12;
+            if (tipLeft || x + w > layer.ActualWidth - 8) x = tipAt.X - w - 12;
             if (y + h > layer.ActualHeight - 8) y = Math.Min(tipAt.Y - h - 12, layer.ActualHeight - 8 - h);
             Canvas.SetLeft(tip, Math.Max(8, x));
             Canvas.SetTop(tip, Math.Max(8, y));

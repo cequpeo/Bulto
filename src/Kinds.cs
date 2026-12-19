@@ -51,6 +51,7 @@ namespace Bulto
         }
         public static bool IsPartial(string name) { return Partials.Contains(ExtOf(name)); }
         public static bool CanOpen(Node n) { return !n.IsDir && !n.Has(Mark.Cloud) && Openable.Contains(ExtOf(n.Name)); }
+        public static bool HasLogo(Node n) { return !n.IsDir && !n.Has(Mark.Cloud) && ExtOf(n.Name).Equals("exe", StringComparison.OrdinalIgnoreCase); }
         public static bool HasPreview(Node n)
         {
             Kind k;

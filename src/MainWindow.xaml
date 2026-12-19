@@ -1,4 +1,4 @@
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+﻿<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Bulto" Width="1180" Height="760" MinWidth="820" MinHeight="540" WindowStyle="SingleBorderWindow" ResizeMode="CanResize"
@@ -233,6 +233,11 @@
         <StackPanel x:Name="Crumbs" Orientation="Horizontal" Margin="8,0,0,0" ClipToBounds="True"/>
       </DockPanel>
       <Grid Grid.Row="1" x:Name="MapHost" Margin="-2,0">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="2.6*"/><ColumnDefinition MinWidth="244" MaxWidth="370"/></Grid.ColumnDefinitions>
+        <DockPanel x:Name="Side" Grid.Column="1" Margin="10,0,-4,0">
+          <TextBlock x:Name="SideTitle" DockPanel.Dock="Top" Style="{StaticResource Sub}" FontSize="12.5" Margin="8,2,0,6" TextTrimming="CharacterEllipsis"/>
+          <ScrollViewer x:Name="SideScroll" VerticalScrollBarVisibility="Auto" Focusable="False"><StackPanel x:Name="SideRows"/></ScrollViewer>
+        </DockPanel>
         <StackPanel x:Name="EmptyBox" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="Collapsed" IsHitTestVisible="False">
           <TextBlock Text="Acá no hay nada que ocupe espacio" Style="{StaticResource Head}" FontSize="20" HorizontalAlignment="Center"/>
           <TextBlock x:Name="EmptyText" Style="{StaticResource Sub}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="460" Margin="0,8,0,0"/>
@@ -294,7 +299,7 @@
             <Button x:Name="DialogOk" DockPanel.Dock="Right" Style="{StaticResource Main}" Height="38" Margin="10,0,0,0"/>
             <Button x:Name="DialogCancel" DockPanel.Dock="Right" Style="{StaticResource Soft}" Height="38"/>
           </DockPanel>
-          <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0" Focusable="False"><StackPanel x:Name="DialogList" Margin="0,0,10,0"/></ScrollViewer>
+          <ScrollViewer x:Name="DialogScroll" MaxHeight="380" VerticalScrollBarVisibility="Auto" Margin="0,16,0,0" Focusable="False"><StackPanel x:Name="DialogList" Margin="0,0,10,0"/></ScrollViewer>
         </DockPanel>
       </Border>
     </Grid>
